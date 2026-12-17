@@ -64,9 +64,12 @@ export interface Call {
   path: string;
   headers: Record<string, string>;
   body?: unknown;
+  /** Sent to outlive the page (`fetch`'s `keepalive`). */
+  keepalive?: boolean;
 }
 
-type Route = (call: Call) => Response | undefined;
+/** An answer, or one that comes later (a promise), or nothing (the next route answers). */
+type Route = (call: Call) => Response | Promise<Response> | undefined;
 
 export function stubNotebookServer(routes: Route[]) {
   const calls: Call[] = [];
@@ -83,7 +86,7 @@ export function stubNotebookServer(routes: Route[]) {
         body = init.body;
       }
     }
-    const call = { method, path, headers, body };
+    const call: Call = { method, path, headers, body, ...(init?.keepalive ? { keepalive: true } : {}) };
     calls.push(call);
     if (path === "/health") return json(200, { status: "ok", capabilities: ["notebook"] });
     for (const r of routes) {

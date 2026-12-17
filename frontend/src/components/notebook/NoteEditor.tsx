@@ -57,7 +57,7 @@ import {
 import { apiGet } from "@/lib/api";
 import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
 import { appLocale } from "@/lib/dateLocale";
-import { attachmentUrl, isUnrenderedType } from "@/lib/notebook";
+import { attachmentUrl, isUnrenderedType, safeNoteHref } from "@/lib/notebook";
 import { NOTE_INSERT_EVENT, openDayInCalendar, type NoteInsertDetail } from "@/lib/dayAgenda";
 import { openMailLink } from "@/lib/notesCapture";
 import { canEditFormatted, docToNote, isAllowedNoteUri, noteEditorExtensions, notePastedHtml, NoteText, noteToEditorHtml } from "@/lib/notebookMarkdown";
@@ -79,6 +79,20 @@ export const SAVE_DELAY_MS = 1000;
 
 /** How long typing rests before the outline in the details panel follows. */
 export const OUTLINE_DELAY_MS = 300;
+
+/** How long to wait before trying a failed save again, one step longer for each failure in a row. */
+export const RETRY_MS = [2000, 5000, 15000, 30000, 60000];
+
+/**
+ * The largest save sent with `keepalive` (so that it outlives the page): browsers allow 64 KiB
+ * for all such requests on their way together.
+ */
+export const KEEPALIVE_MAX = 60 * 1024;
+
+/** Whether a save is small enough to send with `keepalive`. */
+function fitsKeepalive(patch: object): boolean {
+  return new TextEncoder().encode(JSON.stringify(patch)).length <= KEEPALIVE_MAX;
+}
 
 type Mode = "view" | "formatted" | "markdown";
 
@@ -228,12 +242,31 @@ export function NoteEditor({
   const saved = useRef(savedText);
   const etag = useRef(note.etag);
   const latest = useRef({ title: note.title, body: note.body });
-  const saving = useRef(false);
+  // The save on its way (one at a time), and whether another is wanted when it is back.
+  const inFlight = useRef<Promise<void> | null>(null);
+  const sending = useRef<{ title: string; body: string } | null>(null);
+  const again = useRef(false);
   const conflictRef = useRef(false);
+  // What the server kept as a revision when the conflict was found (text typed after it is sent too).
+  const conflictSent = useRef<{ title: string; body: string } | null>(null);
+  // Failed saves in a row (for the retry's backoff), and whether trying again can help.
+  const failures = useRef(0);
+  const retryable = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   useEffect(() => {
     latest.current = { title, body };
   });
   const dirty = title.trim() !== savedText.title || body !== savedText.body;
+  const modeRef = useRef(mode);
+  useEffect(() => {
+    modeRef.current = mode;
+  });
 
   /** A change typed: after a failed save it may be saved again. */
   const typed = useCallback(() => setPhase((p) => (p === "error" ? "idle" : p)), []);
@@ -251,83 +284,193 @@ export function NoteEditor({
       latest.current = { title: d.title, body: d.body };
       setTitle(d.title);
       setBody(d.body);
+      // The newer text may hold what the formatted editor cannot (a picture from elsewhere, a
+      // checklist beside plain items): then it is edited as Markdown, or the next keystroke
+      // would write it back without them.
+      if (modeRef.current === "formatted" && editMode(d, d.body) !== "formatted") {
+        modeRef.current = "markdown";
+        setMode("markdown");
+      }
       seedEditor(d.body);
     },
     [markSaved, seedEditor],
   );
 
-  const save = useCallback(async () => {
-    if (saving.current || conflictRef.current) return;
-    const { title: typedTitle, body: typedBody } = latest.current;
-    const nextTitle = typedTitle.trim();
+  /** What is typed and not saved yet, as the change to send; null when there is none. */
+  const unsaved = useCallback((): { title?: string; body?: string } | null => {
+    const nextTitle = latest.current.title.trim();
     const patch: { title?: string; body?: string } = {};
     if (nextTitle && nextTitle !== saved.current.title) patch.title = nextTitle;
-    if (typedBody !== saved.current.body) patch.body = typedBody;
-    if (patch.title === undefined && patch.body === undefined) return;
-    saving.current = true;
+    if (latest.current.body !== saved.current.body) patch.body = latest.current.body;
+    return patch.title === undefined && patch.body === undefined ? null : patch;
+  }, []);
+
+  /** One save of what is typed; false when it failed or found a conflict. */
+  const saveOnce = useCallback(async (): Promise<boolean> => {
+    const patch = unsaved();
+    if (!patch) return true;
+    const typedBody = latest.current.body;
+    sending.current = { title: latest.current.title, body: typedBody };
     setPhase("saving");
     try {
-      const d = await saveNote(id, patch, etag.current);
+      // Sent so that it outlives the page (a tab closed while it is on its way), when small enough.
+      const d = await saveNote(id, patch, etag.current, { keepalive: fitsKeepalive(patch) });
+      failures.current = 0;
       markSaved({ title: d.title, body: patch.body !== undefined && !d.sanitized ? typedBody : d.body });
       etag.current = d.etag;
       qc.setQueryData(noteKey(id), d);
       void qc.invalidateQueries({ queryKey: ["notebook", "tree"] });
       if (d.sanitized) {
-        // Some HTML was made text: what is stored is shown, not what was typed.
-        adopt(d);
+        // Some HTML was made text: what is stored is shown, not what was typed; unless more was
+        // typed meanwhile, which is kept (and cleaned by its own save).
+        if (mounted.current && latest.current.body === typedBody) adopt(d);
         toast.info(t("sanitized"));
       }
       setPhase("idle");
+      return true;
     } catch (e) {
       if (e instanceof ApiRequestError && e.code === "NOTEBOOK_CONFLICT") {
         conflictRef.current = true;
+        conflictSent.current = sending.current;
         setConflict({ revision: e.detail ?? null });
         setPhase("idle");
       } else {
+        failures.current += 1;
+        // Offline, a timeout, the server busy or down: tried again. A refused save waits for typing.
+        retryable.current = !(e instanceof ApiRequestError) || !e.status || e.status >= 500 || e.status === 408 || e.status === 429;
         setPhase("error");
-        toast.error(errorMessage(e));
+        // Said once, not on every retry.
+        if (failures.current === 1) toast.error(errorMessage(e));
       }
+      return false;
     } finally {
-      saving.current = false;
+      sending.current = null;
     }
-  }, [adopt, id, markSaved, qc, t]);
+  }, [adopt, id, markSaved, qc, t, unsaved]);
+
+  /**
+   * Saves what is typed. While a save is on its way this one waits for it and then saves what
+   * was typed meanwhile, also when the note was left in between (the editor gone).
+   */
+  const save = useCallback((): Promise<void> => {
+    if (inFlight.current) {
+      again.current = true;
+      return inFlight.current;
+    }
+    if (conflictRef.current) return Promise.resolve();
+    const run = (async () => {
+      try {
+        let ok = await saveOnce();
+        while (ok && again.current && !conflictRef.current) {
+          again.current = false;
+          ok = await saveOnce();
+        }
+      } finally {
+        again.current = false;
+        inFlight.current = null;
+      }
+    })();
+    inFlight.current = run;
+    return run;
+  }, [saveOnce]);
+
+  /**
+   * During a conflict, what was typed after it was found goes to the server once more with the
+   * old etag: the server keeps it as another conflict revision (the note is not changed), so
+   * leaving or taking the newer version never loses it.
+   */
+  const keepTypedInConflict = useCallback(
+    (keepalive: boolean) => {
+      const sent = conflictSent.current;
+      if (!conflictRef.current || !sent) return Promise.resolve();
+      const now = latest.current;
+      if (now.title === sent.title && now.body === sent.body) return Promise.resolve();
+      conflictSent.current = { ...now };
+      const patch = { ...(now.title.trim() ? { title: now.title.trim() } : {}), body: now.body };
+      return saveNote(id, patch, etag.current, { keepalive: keepalive && fitsKeepalive(patch) }).then(
+        () => undefined,
+        () => undefined,
+      );
+    },
+    [id],
+  );
 
   // Saved a moment after typing stops (and again after a save, for what was typed meanwhile).
   useEffect(() => {
-    // After a failed save, the next change tries again (not a retry every second).
     if (!dirty || conflict || phase !== "idle") return;
     const timer = setTimeout(() => void save(), SAVE_DELAY_MS);
     return () => clearTimeout(timer);
   }, [title, body, dirty, conflict, phase, save]);
 
+  // A failed save is tried again, less often each time, and at once when the device is back online.
+  useEffect(() => {
+    if (phase !== "error" || conflict || !retryable.current) return;
+    const delay = RETRY_MS[Math.min(failures.current, RETRY_MS.length) - 1] ?? RETRY_MS[0];
+    const timer = setTimeout(() => void save(), delay);
+    const online = () => void save();
+    window.addEventListener("online", online);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("online", online);
+    };
+  }, [phase, conflict, save]);
+
   // Leaving the note (another note, another view) or the page going away saves what is not saved yet.
   useEffect(() => {
     const flush = () => {
-      if (document.visibilityState === "hidden") void save();
+      if (document.visibilityState === "hidden") {
+        void save();
+        void keepTypedInConflict(true);
+      }
+    };
+    // The page closing: a save already on its way outlives it (keepalive), but what was typed
+    // after it was sent is sent now too, as the page will not be there to send it later.
+    const pageHide = () => {
+      const s = sending.current;
+      const now = latest.current;
+      const patch = unsaved();
+      if (s && patch && (s.title !== now.title || s.body !== now.body)) {
+        void saveNote(id, patch, etag.current, { keepalive: fitsKeepalive(patch) }).catch(() => undefined);
+      } else void save();
+      void keepTypedInConflict(true);
+    };
+    // Too much to send as the page closes: the browser asks first.
+    const beforeUnload = (e: BeforeUnloadEvent) => {
+      const patch = unsaved();
+      if (patch && !fitsKeepalive(patch)) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
     };
     document.addEventListener("visibilitychange", flush);
+    window.addEventListener("pagehide", pageHide);
+    window.addEventListener("beforeunload", beforeUnload);
     return () => {
       document.removeEventListener("visibilitychange", flush);
+      window.removeEventListener("pagehide", pageHide);
+      window.removeEventListener("beforeunload", beforeUnload);
       void save();
+      void keepTypedInConflict(false);
     };
-  }, [save]);
+  }, [save, keepTypedInConflict, unsaved, id]);
 
   // A newer version from elsewhere (another device, an agent, a restored revision): shown at once
   // when nothing here is waiting to be saved; otherwise the save finds the conflict.
   useEffect(() => {
-    if (note.etag === etag.current || saving.current) return;
-    const { title: typedTitle, body: typedBody } = latest.current;
-    if (typedTitle.trim() !== saved.current.title || typedBody !== saved.current.body) return;
-    adopt(note);
-  }, [note, adopt]);
+    if (note.etag === etag.current || inFlight.current) return;
+    if (unsaved()) return;
+    adopt(note); // eslint-disable-line react-hooks/set-state-in-effect -- follows the query cache (another device, an agent)
+  }, [note, adopt, unsaved]);
 
   /** Conflict: the newer version replaces this text (which the server kept as a revision). */
-  const loadNewer = async () => {
+  const loadNewer = async (keepTyped = true) => {
     try {
+      if (keepTyped) await keepTypedInConflict(false);
       const d = await apiGet<NoteDetail>(`/notebook/notes/${encodeURIComponent(id)}`);
       qc.setQueryData(noteKey(id), d);
-      adopt(d);
       conflictRef.current = false;
+      conflictSent.current = null;
+      adopt(d);
       setConflict(null);
       setPhase("idle");
     } catch (e) {
@@ -343,7 +486,7 @@ export function NoteEditor({
       { parent_id: note.places[0]?.parent_id ?? undefined, title: t("copyTitle", { title: typedTitle.trim() || note.title }), body: typedBody, kind: note.kind },
       {
         onSuccess: (copy) => {
-          void loadNewer().then(() => onOpenNote(copy.id));
+          void loadNewer(false).then(() => onOpenNote(copy.id));
           toast.success(t("copyMade"));
         },
       },
@@ -366,7 +509,11 @@ export function NoteEditor({
       else if (file) setViewing(file);
       else if (href.startsWith("mid:")) void openMailLink(href);
       else if (href.startsWith("#")) return;
-      else window.open(href, "_blank", "noopener,noreferrer");
+      else {
+        // Only an address a note may link to (the web, mail): never javascript: or data:.
+        const safe = safeNoteHref(href);
+        if (safe) window.open(safe, "_blank", "noopener,noreferrer");
+      }
     },
     [onOpenNote, t],
   );
@@ -497,10 +644,6 @@ export function NoteEditor({
   };
 
   // The outline in the details panel: the headings, a moment after typing rests, and a way to each.
-  const modeRef = useRef(mode);
-  useEffect(() => {
-    modeRef.current = mode;
-  });
   const goToHeading = useCallback((index: number) => {
     const ed = editorRef.current;
     if (modeRef.current === "formatted" && ed && !ed.isDestroyed) {
@@ -552,9 +695,10 @@ export function NoteEditor({
   const restore = useRestoreNote();
   const tCommon = useTranslations("common");
   /** Delete: to the trash at once, with Undo (a restore) in the notice. */
-  const del = () => {
+  const del = async () => {
     const name = title.trim() || note.title;
-    void save();
+    // The last change saved first, so the trash holds it (and a save never lands on a trashed note).
+    await save();
     trash.mutate(id, {
       onSuccess: () =>
         toast.success(t("deleted", { title: name }), {
@@ -827,7 +971,7 @@ export function NoteEditor({
               {note.trashed_at === null && (
                 <>
                   <DropdownMenu.Separator className="my-1 h-px bg-border" />
-                  <DropdownMenu.Item className={cn(menuItem, "text-destructive")} onSelect={del} data-testid="note-delete">
+                  <DropdownMenu.Item className={cn(menuItem, "text-destructive")} onSelect={() => void del()} data-testid="note-delete">
                     <Trash2 className="size-4" />
                     {t("delete")}
                   </DropdownMenu.Item>

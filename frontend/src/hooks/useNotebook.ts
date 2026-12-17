@@ -186,8 +186,8 @@ export function useCreateNote() {
  * `NOTEBOOK_CONFLICT` is thrown (the editor shows it); the server has kept
  * what was sent as a revision (`error.detail`).
  */
-export function saveNote(id: string, patch: PatchNoteBody, etag: string): Promise<NoteDetail> {
-  return apiPatch<NoteDetail>(`/notebook/notes/${encodeURIComponent(id)}`, patch as Record<string, unknown>, { "If-Match": `"${etag}"` });
+export function saveNote(id: string, patch: PatchNoteBody, etag: string, init: { keepalive?: boolean } = {}): Promise<NoteDetail> {
+  return apiPatch<NoteDetail>(`/notebook/notes/${encodeURIComponent(id)}`, patch as Record<string, unknown>, { "If-Match": `"${etag}"` }, init);
 }
 
 /** Hidden from agents on or off (no etag needed). */

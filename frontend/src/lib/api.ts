@@ -159,8 +159,11 @@ export async function apiPatch<T>(
   path: string,
   body: Record<string, unknown>,
   extraHeaders: Record<string, string> = {},
+  /** `keepalive`: the request outlives the page (a save as the tab closes; bodies up to 64 KiB). */
+  init: Pick<RequestInit, "keepalive"> = {},
 ): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
+    ...init,
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",

@@ -42,13 +42,18 @@ the ＋ button makes a new note.
   to an attachment or a file of My files opens it in the viewer, a link to the web opens in a new
   browser tab.
 - **Markdown** (in the header) switches to the note's Markdown text. A note the editor cannot
-  show exactly as it is (for example a picture from another site, or a link the editor does not
-  keep) opens as Markdown text instead, and says so, so nothing in it is lost. Code notes are
+  show exactly as it is (for example a picture from another site, a link with a title, a table
+  column's alignment, or a link the editor does not keep) opens as Markdown text instead, and says
+  so, so nothing in it is lost; so does a note open in the editor when a newer version like that
+  arrives from elsewhere. Code notes are
   edited as text; notes of a type Rave does not show yet are read only.
 - **Saving is automatic**, a moment after you stop typing and when you leave the note; the
   header says *Saved*, *Saving…* or *Not saved yet*. If the note was changed somewhere else in
   the meantime (another device, an agent), a notice says so: your text is already kept as a
-  revision, and you can *Show the newer version* or *Keep my text as a new note* beside it.
+  revision, and you can *Show the newer version* or *Keep my text as a new note* beside it (what
+  you type while the notice shows is kept as a revision too). A save that fails (offline, the
+  server away) is tried again, and at once when the device is back online. Closing the tab still
+  saves; only when a very large change is not saved yet does the browser ask first.
 - **Tags** are added and removed in the header.
 - **The note's ⋯ menu** has *Find in note* (also Ctrl+F), *Attachments* and *Revisions* (in the
   details), *Export as Markdown*, *Print*, *Hidden from agents*, *Set icon…* (or
