@@ -46,7 +46,6 @@ interface PersistedSettings {
   notesSidebarWidth: number;
   notesInfoWidth: number;
   /** Notes: the note's text across the whole pane instead of a readable column. */
-  notesFullWidth: boolean;
   /** Notes: the side panel (the day-note calendar) shown beside the note. */
   notesSidePanel: boolean;
   /** Task notes edited as Markdown text instead of formatted. */
@@ -77,7 +76,6 @@ const DEFAULT_SETTINGS: PersistedSettings = {
   filesShowDetails: false,
   notesSidebarWidth: 256,
   notesInfoWidth: 288,
-  notesFullWidth: false,
   notesSidePanel: true,
   taskNotesRaw: false,
   filesView: "list",
@@ -109,7 +107,6 @@ function loadSettings(): PersistedSettings {
         filesShowDetails: typeof parsed.filesShowDetails === "boolean" ? parsed.filesShowDetails : DEFAULT_SETTINGS.filesShowDetails,
         notesSidebarWidth: typeof parsed.notesSidebarWidth === "number" ? parsed.notesSidebarWidth : DEFAULT_SETTINGS.notesSidebarWidth,
         notesInfoWidth: typeof parsed.notesInfoWidth === "number" ? parsed.notesInfoWidth : DEFAULT_SETTINGS.notesInfoWidth,
-        notesFullWidth: parsed.notesFullWidth === true,
         notesSidePanel: parsed.notesSidePanel !== false,
         taskNotesRaw: parsed.taskNotesRaw === true,
         filesView: parsed.filesView === "grid" ? "grid" : "list",
@@ -182,7 +179,6 @@ export interface UiState {
   filesShowDetails: boolean;
   notesSidebarWidth: number;
   notesInfoWidth: number;
-  notesFullWidth: boolean;
   notesSidePanel: boolean;
   taskNotesRaw: boolean;
   filesView: FilesViewMode;
@@ -306,7 +302,6 @@ export interface UiState {
   setFilesShowDetails: (show: boolean) => void;
   setNotesSidebarWidth: (width: number) => void;
   setNotesInfoWidth: (width: number) => void;
-  setNotesFullWidth: (full: boolean) => void;
   setNotesSidePanel: (open: boolean) => void;
   setTaskDetailWidth: (width: number) => void;
   setTaskNotesRaw: (raw: boolean) => void;
@@ -412,7 +407,6 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   filesShowDetails: initial.filesShowDetails,
   notesSidebarWidth: initial.notesSidebarWidth,
   notesInfoWidth: initial.notesInfoWidth,
-  notesFullWidth: initial.notesFullWidth,
   notesSidePanel: initial.notesSidePanel,
   taskNotesRaw: initial.taskNotesRaw,
   filesView: initial.filesView,
@@ -520,10 +514,6 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   setNotesInfoWidth: (width) => {
     saveSettings({ notesInfoWidth: width });
     set({ notesInfoWidth: width });
-  },
-  setNotesFullWidth: (full) => {
-    saveSettings({ notesFullWidth: full });
-    set({ notesFullWidth: full });
   },
   setNotesSidePanel: (open) => {
     saveSettings({ notesSidePanel: open });

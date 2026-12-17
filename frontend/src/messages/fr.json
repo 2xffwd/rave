@@ -6096,7 +6096,6 @@
     "findNext": "Résultat suivant",
     "findClose": "Fermer la recherche",
     "print": "Imprimer ou enregistrer en PDF",
-    "fullWidth": "Pleine largeur",
     "pathCount": "{count, plural, one {# chemin} other {# chemins}}",
     "tagAttributeCount": "{tags, plural, one {# étiquette} other {# étiquettes}} · {attributes, plural, one {# attribut} other {# attributs}}",
     "editor": {

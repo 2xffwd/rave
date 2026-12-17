@@ -6096,7 +6096,6 @@
     "findNext": "Volgende treffer",
     "findClose": "Zoeken sluiten",
     "print": "Afdrukken of opslaan als pdf",
-    "fullWidth": "Volle breedte",
     "pathCount": "{count, plural, one {# pad} other {# paden}}",
     "tagAttributeCount": "{tags, plural, one {# label} other {# labels}} · {attributes, plural, one {# attribuut} other {# attributen}}",
     "editor": {

@@ -6096,7 +6096,6 @@
     "findNext": "Siguiente coincidencia",
     "findClose": "Cerrar búsqueda",
     "print": "Imprimir o guardar como PDF",
-    "fullWidth": "Ancho completo",
     "pathCount": "{count, plural, one {# ruta} other {# rutas}}",
     "tagAttributeCount": "{tags, plural, one {# etiqueta} other {# etiquetas}} · {attributes, plural, one {# atributo} other {# atributos}}",
     "editor": {

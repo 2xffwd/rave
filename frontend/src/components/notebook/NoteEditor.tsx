@@ -20,7 +20,6 @@ import {
   LayoutTemplate,
   Loader2,
   MoreHorizontal,
-  MoveHorizontal,
   NotebookText,
   PanelRight,
   Paperclip,
@@ -60,7 +59,6 @@ import { attachmentUrl, isUnrenderedType } from "@/lib/notebook";
 import { canEditFormatted, isAllowedNoteUri, noteEditorExtensions, notePastedHtml, NoteText, noteToEditorHtml } from "@/lib/notebookMarkdown";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { useUiStore } from "@/stores/useUiStore";
 import type { NoteDetail } from "@/types/generated/NoteDetail";
 import { NoteBody } from "./NoteBody";
 import { NoteIcon, NoteIconPicker, noteKindIcon } from "./NoteIcon";
@@ -208,8 +206,6 @@ export function NoteEditor({
   const editorRef = useRef<Editor | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const titleRef = useRef<HTMLInputElement | null>(null);
-  const fullWidth = useUiStore((s) => s.notesFullWidth);
-  const setFullWidth = useUiStore((s) => s.setNotesFullWidth);
 
   // What the server has (as last read or saved; a ref for the saves, state for what is shown),
   // the etag of that, and the latest typed text.
@@ -540,7 +536,7 @@ export function NoteEditor({
   const place = note.places[Math.min(placeIndex, Math.max(0, note.places.length - 1))];
   const path = place?.path ?? [];
   const statusText = phase === "saving" ? t("saving") : phase === "error" ? t("saveFailed") : dirty ? t("unsaved") : t("saved");
-  const column = cn("mx-auto w-full", !fullWidth && "max-w-4xl");
+  const column = "w-full";
 
   // The title alone at the top of the text; its dates are in the path bar.
   const titleBlock = (
@@ -687,13 +683,6 @@ export function NoteEditor({
                 <Printer className="size-4" />
                 {t("print")}
               </DropdownMenu.Item>
-              <DropdownMenu.CheckboxItem className={menuItem} checked={fullWidth} onCheckedChange={(on) => setFullWidth(on === true)} data-testid="note-full-width">
-                <MoveHorizontal className="size-4" />
-                <span className="flex-1">{t("fullWidth")}</span>
-                <DropdownMenu.ItemIndicator>
-                  <Check className="size-4" />
-                </DropdownMenu.ItemIndicator>
-              </DropdownMenu.CheckboxItem>
               <DropdownMenu.CheckboxItem className={menuItem} checked={note.hidden} onCheckedChange={(on) => hide.mutate({ id, hidden: on === true })}>
                 <EyeOff className="size-4" />
                 <span className="flex-1">{t("hiddenFromAgents")}</span>

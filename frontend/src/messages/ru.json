@@ -6096,7 +6096,6 @@
     "findNext": "Следующее совпадение",
     "findClose": "Закрыть поиск",
     "print": "Печать или сохранить как PDF",
-    "fullWidth": "Во всю ширину",
     "pathCount": "{count, plural, one {# путь} few {# пути} many {# путей} other {# пути}}",
     "tagAttributeCount": "{tags, plural, one {# метка} few {# метки} many {# меток} other {# метки}} · {attributes, plural, one {# атрибут} few {# атрибута} many {# атрибутов} other {# атрибута}}",
     "editor": {

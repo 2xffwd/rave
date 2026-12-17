@@ -6096,7 +6096,6 @@
     "findNext": "Seuraava osuma",
     "findClose": "Sulje haku",
     "print": "Tulosta tai tallenna PDF:ksi",
-    "fullWidth": "Täysi leveys",
     "pathCount": "{count, plural, one {# polku} other {# polkua}}",
     "tagAttributeCount": "{tags, plural, one {# tunniste} other {# tunnistetta}} · {attributes, plural, one {# attribuutti} other {# attribuuttia}}",
     "editor": {

@@ -6096,7 +6096,6 @@
     "findNext": "Næste fund",
     "findClose": "Luk søgning",
     "print": "Udskriv eller gem som PDF",
-    "fullWidth": "Fuld bredde",
     "pathCount": "{count, plural, one {# sti} other {# stier}}",
     "tagAttributeCount": "{tags, plural, one {# mærke} other {# mærker}} · {attributes, plural, one {# attribut} other {# attributter}}",
     "editor": {

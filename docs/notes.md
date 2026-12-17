@@ -42,7 +42,7 @@ the ＋ button makes a new note.
   revision, and you can *Show the newer version* or *Keep my text as a new note* beside it.
 - **Tags** are added and removed in the header.
 - **The note's ⋯ menu** has *Find in note* (also Ctrl+F), *Attachments* and *Revisions* (in the
-  details), *Export as Markdown*, *Print*, *Full width*, *Hidden from agents*, *Set icon…* (or
+  details), *Export as Markdown*, *Print*, *Hidden from agents*, *Set icon…* (or
   *Change icon…*) and *Remove icon*, *Use as template* (and, for a template, *Template for day
   notes*) and *Delete*.
   Delete puts the note in the trash at once, with *Undo* in the message that follows.
