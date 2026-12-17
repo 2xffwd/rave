@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { useUiStore } from "@/stores/useUiStore";
+import { stripHtml } from "@/components/mail/ComposeDialog/utils";
 
 export interface ReplyParams {
   to: string;
@@ -116,8 +117,29 @@ export function wrapSignatureHtml(signatureHtml: string): string {
   return `<div class="email-signature" data-signature="true"><p>-- </p>${signatureHtml}</div>`;
 }
 
-/** Injects a signature block into body HTML, before any quoted content or at the end. */
-export function injectSignature(body: string, signatureHtml: string): string {
+/** The signature for a plain-text body: the "-- " delimiter line and the signature's text. */
+export function signatureAsText(signatureHtml: string): string {
+  const text = signatureHtml ? stripHtml(signatureHtml).trim() : "";
+  return text ? `-- \n${text}` : "";
+}
+
+/** Where a plain-text body's signature starts (its last "-- " line), or -1. */
+function textSignatureStart(body: string): number {
+  const at = body.lastIndexOf("\n-- \n");
+  if (at !== -1) return at + 1;
+  return body.startsWith("-- \n") ? 0 : -1;
+}
+
+/**
+ * Injects a signature into the body: in HTML a signature block before any
+ * quoted content or at the end; in a plain-text body (`isHtml` false) its text
+ * after an empty line.
+ */
+export function injectSignature(body: string, signatureHtml: string, isHtml = true): string {
+  if (!isHtml) {
+    const text = signatureAsText(signatureHtml);
+    return text ? `${body.replace(/\s+$/, "")}\n\n${text}` : body;
+  }
   const sigBlock = wrapSignatureHtml(signatureHtml);
   if (!sigBlock) return body;
 
@@ -139,8 +161,13 @@ function findSignature(doc: Document): Element | null {
   return blocks.find((block) => !block.closest("blockquote")) ?? null;
 }
 
-/** Replaces or removes the signature block in the body HTML. */
-export function replaceSignatureInBody(body: string, newSignatureHtml: string): string {
+/** Replaces or removes the signature in the body (its block in HTML, its "-- " text in plain text). */
+export function replaceSignatureInBody(body: string, newSignatureHtml: string, isHtml = true): string {
+  if (!isHtml) {
+    const start = textSignatureStart(body);
+    const rest = start === -1 ? body : body.slice(0, start).replace(/\s+$/, "");
+    return newSignatureHtml ? injectSignature(rest, newSignatureHtml, false) : rest;
+  }
   const doc = new DOMParser().parseFromString(body, "text/html");
   const existing = findSignature(doc);
 
@@ -157,9 +184,9 @@ export function replaceSignatureInBody(body: string, newSignatureHtml: string): 
   return doc.body.innerHTML;
 }
 
-/** Removes the signature block from the body HTML. */
-export function removeSignatureFromBody(body: string): string {
-  return replaceSignatureInBody(body, "");
+/** Removes the signature from the body (its block in HTML, its "-- " text in plain text). */
+export function removeSignatureFromBody(body: string, isHtml = true): string {
+  return replaceSignatureInBody(body, "", isHtml);
 }
 
 /** Visible text (without whitespace) and image sources of an HTML fragment. */

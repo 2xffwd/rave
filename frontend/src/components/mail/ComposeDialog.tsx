@@ -309,7 +309,7 @@ export function ComposeDialog() {
       // Inject signature from the default identity
       if (defaultIdentity.signature_html && signatureEnabled) {
         setSignatureHtml(defaultIdentity.signature_html);
-        setField("body", injectSignature(body, defaultIdentity.signature_html));
+        setField("body", injectSignature(body, defaultIdentity.signature_html, isHtml));
       }
     }
   }, [isOpen, fromIdentityId, identities, setFromIdentityId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1082,16 +1082,21 @@ export function ComposeDialog() {
   );
 
   const handleToggleHtml = useCallback(() => {
+    // The signature goes along as a signature (a block in HTML, "-- " text in
+    // plain text), so switching identity or the signature button still find it.
+    const withoutSignature = removeSignatureFromBody(body, isHtml);
+    const signature = signatureEnabled && signatureHtml && withoutSignature !== body ? signatureHtml : "";
     if (isHtml) {
       // HTML → plain text: strip tags
-      setField("body", stripHtml(body));
+      const text = stripHtml(signature ? withoutSignature : body);
+      setField("body", signature ? injectSignature(text, signature, false) : text);
     } else {
       // Plain text → HTML: wrap lines in <p> tags
-      const html = plainToHtml(body);
-      setField("body", html);
+      const html = plainToHtml(signature ? withoutSignature : body);
+      setField("body", signature ? injectSignature(html, signature) : html);
     }
     setIsHtml(!isHtml);
-  }, [isHtml, body, setField, setIsHtml]);
+  }, [isHtml, body, setField, setIsHtml, signatureEnabled, signatureHtml]);
 
   const previewAttachment = previewAttId
     ? attachments.find((a) => a.id === previewAttId)
@@ -1261,7 +1266,7 @@ export function ComposeDialog() {
                         const newIdentity = identities.find((i) => i.id === newId);
                         const newSig = newIdentity?.signature_html || "";
                         setSignatureHtml(newSig);
-                        setField("body", replaceSignatureInBody(body, newSig));
+                        setField("body", replaceSignatureInBody(body, newSig, isHtml));
                       }
                     }}
                     className="flex-1 bg-transparent py-2 text-sm outline-none"
@@ -1612,11 +1617,11 @@ export function ComposeDialog() {
                     if (newEnabled) {
                       // Re-inject signature
                       if (signatureHtml) {
-                        setField("body", injectSignature(removeSignatureFromBody(body), signatureHtml));
+                        setField("body", injectSignature(removeSignatureFromBody(body, isHtml), signatureHtml, isHtml));
                       }
                     } else {
                       // Remove signature from body
-                      setField("body", removeSignatureFromBody(body));
+                      setField("body", removeSignatureFromBody(body, isHtml));
                     }
                   }}
                   className={cn(

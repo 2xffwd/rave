@@ -3,7 +3,7 @@ import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { bodyHasContent, injectSignature } from "../useComposeStore";
+import { bodyHasContent, injectSignature, removeSignatureFromBody, replaceSignatureInBody } from "../useComposeStore";
 import { stripHtml } from "@/components/mail/ComposeDialog/utils";
 
 const SIGNATURE = '<p>Jane Doe</p><p><img src="https://example.com/logo.png"></p>';
@@ -70,5 +70,34 @@ describe("bodyHasContent", () => {
     expect(bodyHasContent(body, SIGNATURE, false)).toBe(false);
     expect(bodyHasContent(`Hi Bob\n${body}`, SIGNATURE, false)).toBe(true);
     expect(bodyHasContent("a <b> c", "", false)).toBe(true);
+  });
+});
+
+describe("signatures in a plain-text body", () => {
+  const TEXT_SIGNATURE = "<p>Jane Doe</p><p>Example Ltd</p>";
+  const NEW_SIGNATURE = "<p>Jane Doe</p><p><strong>Shop</strong> Example</p>";
+
+  it("goes in as text: an empty line, the delimiter and the signature's lines", () => {
+    expect(injectSignature("", TEXT_SIGNATURE, false)).toBe("\n\n-- \nJane Doe\nExample Ltd");
+    expect(injectSignature("Hi Bob", TEXT_SIGNATURE, false)).toBe("Hi Bob\n\n-- \nJane Doe\nExample Ltd");
+  });
+
+  it("never puts markup into the text", () => {
+    expect(injectSignature("", NEW_SIGNATURE, false)).not.toMatch(/[<>]/);
+  });
+
+  it("is replaced as a whole when the identity changes", () => {
+    const body = injectSignature("Hi Bob", TEXT_SIGNATURE, false);
+    expect(replaceSignatureInBody(body, NEW_SIGNATURE, false)).toBe("Hi Bob\n\n-- \nJane Doe\nShop Example");
+  });
+
+  it("is removed as a whole, and added when there was none", () => {
+    expect(removeSignatureFromBody(injectSignature("Hi Bob", TEXT_SIGNATURE, false), false)).toBe("Hi Bob");
+    expect(removeSignatureFromBody("Hi Bob", false)).toBe("Hi Bob");
+    expect(replaceSignatureInBody("Hi Bob", TEXT_SIGNATURE, false)).toBe("Hi Bob\n\n-- \nJane Doe\nExample Ltd");
+  });
+
+  it("an empty signature leaves the body as it is", () => {
+    expect(injectSignature("Hi Bob", "", false)).toBe("Hi Bob");
   });
 });
