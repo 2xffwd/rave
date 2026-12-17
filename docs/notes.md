@@ -23,7 +23,8 @@ the ＋ button makes a new note.
 - **A note opens ready to edit.** Its title is at the top of the text (click it to rename; Enter
   goes on into the text). Opening a note never changes it. The toolbar has the text style (paragraph, headings), bold, italic, underline, text colour,
   highlight, *Remove colour*, *Remove formatting*, lists and checklists, links, pictures (pasted,
-  dropped or picked, saved as attachments of the note), tables (add or delete rows and columns,
+  dropped or picked, from Files or Immich too, saved as attachments of the note; see
+  [Attachments](#attachments-and-pictures)), *Insert from Files*, tables (add or delete rows and columns,
   merge and split cells, header rows and cells), and undo and redo; strikethrough, inline code,
   indent, quotes, code blocks with their language and horizontal rules are beside them on a
   wide screen and under ⋯ on a narrow one. Mermaid diagrams are drawn in the text; *Edit source*
@@ -32,7 +33,8 @@ the ＋ button makes a new note.
 - **Links** open with Ctrl+click (⌘+click on a Mac) or a middle click, or with the *Open* button
   the toolbar shows when the cursor is in a link: a link to another note or a `[[Title]]` opens
   that note (Ctrl+click and a middle click in a new [tab](#tabs), *Open* in the tab shown), a link
-  to the web opens in a new browser tab.
+  to an attachment or a file of My files opens it in the viewer, a link to the web opens in a new
+  browser tab.
 - **Markdown** (in the header) switches to the note's Markdown text. A note the editor cannot
   show exactly as it is (for example a picture from another site, or a link the editor does not
   keep) opens as Markdown text instead, and says so, so nothing in it is lost. Code notes are
@@ -165,7 +167,23 @@ After 30 days the trash is emptied.
 ## Attachments and pictures
 
 Pictures and files in a note are kept in the same store as Files and count in your Files storage
-quota. Pictures are shown in the note; other files are downloaded.
+quota. Pictures are shown in the note; a link to another attached file is shown with a clip and
+opens in the viewer (pictures, PDF, office documents, text; others are downloaded). Ctrl+click
+(⌘+click on a Mac) or a middle click on it in a note you read opens it in a new browser tab.
+
+- **Insert image** (in the toolbar) takes a picture from your computer, or, with Files on,
+  **From Files**, and with an Immich server connected (Settings → Accounts), **From Immich**. A
+  picture from Files becomes an attachment that shares the file's bytes: it is not copied and not
+  counted twice in your quota, and the note keeps it if the file is later changed, moved or
+  deleted. A photo from Immich is fetched by Rave (the original, or for a HEIC photo Immich's
+  JPEG of it) and counts in your quota like an upload.
+- **Insert from Files** (the folder button beside it) picks any files of My files, of any size.
+  *Attach* makes each an attachment of the note in the same way (a picture is shown in the text,
+  any other file is a link to it); *Link to the file* puts in a link to the file in Files
+  instead, which opens the file as it is then, also after later changes (if the file is gone, the
+  link says so). In the viewer a linked file has *Edit* when an editor takes it.
+- A link to a file of My files works only for you, in Rave: the Markdown export keeps it as
+  `files:<number>`. Attachments are exported with the note.
 
 ## Search
 
