@@ -51,6 +51,9 @@ import { useFolderYears } from "@/hooks/useFolderYears";
 import { useFolderSources } from "@/hooks/useFolderSources";
 import { ProviderIcon } from "@/components/settings/accounts/ProviderIcon";
 import { accountLabels, providerOf, withAddress } from "@/components/settings/accounts/model";
+import { useMailSourcesState } from "@/hooks/useMailSources";
+import { fetchedFromValue } from "@/lib/replyIdentity";
+import { ACCOUNT_DOT_CLASS, type AccountColour } from "@/lib/accountColours";
 import { SearchEverythingItem } from "@/components/shared/TabDrawer";
 
 // ---------------------------------------------------------------------------
@@ -781,7 +784,7 @@ function ArchiveYears({ folder, depth }: { folder: string; depth: number }) {
               setActiveYear(folder, year);
             }}
             className={cn(
-              "flex items-center gap-2 rounded-md py-1.5 pr-3 text-sm transition-colors",
+              "relative flex items-center gap-2 rounded-md py-1.5 pr-3 text-sm transition-colors",
               isActive
                 ? cn(SELECTED_BG_INTERACTIVE, "font-semibold text-primary")
                 : "text-sidebar-foreground/80 hover:bg-sidebar-foreground/10 active:bg-sidebar-foreground/15",
@@ -853,15 +856,22 @@ function InboxSources({ folder, depth }: { folder: string; depth: number }) {
   const clearSearch = useUiStore((s) => s.clearSearch);
   const mailbox = useAuthStore((s) => s.activeAccount()?.email);
   const { data } = useFolderSources(folder, true);
+  const sources = useMailSourcesState();
   const indentPx = folderIndentPx(depth);
   if (!data) return null;
   const labelOf = accountLabels(data.accounts);
+  // The same colour dots as the merged inbox's rows (Settings → Reading →
+  // Account colours), so each entry shows which colour is its mail.
+  const dots = sources.dots;
+  const dotOf = (a: { name: string }): AccountColour | null =>
+    dots ? (sources.accounts.get(fetchedFromValue(a.name))?.colour ?? null) : null;
 
   // Each connected account, then "Other": the mailbox's own mail that came
   // through no connected account (its address in the tooltip).
-  const rows: { key: string; label: string; title: string; unread: number; icon: React.ReactNode }[] = [
+  const rows: { key: string; label: string; title: string; unread: number; icon: React.ReactNode; colour: AccountColour | null }[] = [
     ...data.accounts.map((a) => ({
       key: String(a.id),
+      colour: dotOf(a),
       label: labelOf(a),
       // The address in the tooltip when the label is a name.
       title: withAddress(labelOf(a), a.username),
@@ -870,6 +880,7 @@ function InboxSources({ folder, depth }: { folder: string; depth: number }) {
     })),
     {
       key: "direct",
+      colour: dots?.mailbox.colour ?? null,
       label: t("otherMail"),
       title: t("otherMailTitle", { address: mailbox ?? t("thisMailbox") }),
       unread: data.direct_unread,
@@ -879,7 +890,7 @@ function InboxSources({ folder, depth }: { folder: string; depth: number }) {
 
   return (
     <div role="group" aria-label={t("inboxAccounts", { folder: formatFolderName(folder) })} className="flex flex-col gap-0.5">
-      {rows.map(({ key, label, title, unread, icon }) => {
+      {rows.map(({ key, label, title, unread, icon, colour }) => {
         const isActive = activeFolder === folder && activeSource === key;
         return (
           <button
@@ -901,6 +912,15 @@ function InboxSources({ folder, depth }: { folder: string; depth: number }) {
             )}
             style={{ paddingLeft: `${indentPx + 24}px` }}
           >
+            {colour && (
+              <span
+                data-testid="account-dot"
+                data-colour={colour}
+                aria-hidden
+                className={cn("absolute top-1/2 size-2 -translate-y-1/2 rounded-full", ACCOUNT_DOT_CLASS[colour])}
+                style={{ left: `${indentPx + 10}px` }}
+              />
+            )}
             {icon}
             <span className="flex-1 truncate text-left">{label}</span>
             {unread > 0 && (
