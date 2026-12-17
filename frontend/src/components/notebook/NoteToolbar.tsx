@@ -8,6 +8,7 @@ import {
   Bold,
   Check,
   ChevronDown,
+  ChevronRight,
   Code,
   Eraser,
   ExternalLink,
@@ -32,6 +33,7 @@ import {
 } from "lucide-react";
 import { ToolbarButton, type NotesToolbarParts } from "@/components/mail/RichTextEditor";
 import { useTranslations } from "@/lib/i18n";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { cn } from "@/lib/utils";
 
 /** Text colours offered (real colours that read in both themes; never a theme's grey). */
@@ -264,6 +266,7 @@ export function NoteToolbar({ editor, parts, openLink }: { editor: Editor; parts
   const t = useTranslations("notes.editor");
   const tc = useTranslations("compose.editor");
   const s = useToolbarState(editor);
+  const isPhone = useIsMobile();
   if (!s) return null;
   const chain = () => editor.chain().focus();
   const listItem = editor.isActive("taskList") ? "taskItem" : "listItem";
@@ -271,7 +274,11 @@ export function NoteToolbar({ editor, parts, openLink }: { editor: Editor; parts
   const blockLabel = s.block === "p" ? t("paragraph") : t("headingLevel", { level: Number(s.block.slice(1)) });
   const setBlock = (b: string) => (b === "p" ? chain().setParagraph().run() : chain().setHeading({ level: Number(b.slice(1)) as 1 | 2 | 3 | 4 }).run());
 
+  const phone = isPhone;
   const rare = [
+    ...(phone
+      ? [{ key: "removeColour", icon: <PaintbrushVertical className="size-4" />, title: t("removeColour"), run: () => chain().unsetColor().unsetBackgroundColor().unsetHighlight().run() }]
+      : []),
     { key: "strike", icon: <Strikethrough className="size-4" />, title: t("strike"), active: s.strike, run: () => chain().toggleStrike().run() },
     { key: "code", icon: <Code className="size-4" />, title: t("inlineCode"), active: s.code, run: () => chain().toggleCode().run() },
     { key: "outdent", icon: <IndentDecrease className="size-4" />, title: t("outdent"), disabled: !s.canLift, run: () => chain().liftListItem(listItem).run() },
@@ -280,6 +287,50 @@ export function NoteToolbar({ editor, parts, openLink }: { editor: Editor; parts
     { key: "codeBlock", icon: <SquareCode className="size-4" />, title: tc("codeBlock"), active: s.codeBlock, run: () => chain().toggleCodeBlock().run() },
     { key: "rule", icon: <Minus className="size-4" />, title: t("horizontalRule"), run: () => chain().setHorizontalRule().run() },
   ];
+
+  const tableItems = (
+    <>
+      <DropdownMenu.Item className={item} disabled={s.table} onSelect={() => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>
+        {t("insertTable")}
+      </DropdownMenu.Item>
+      <DropdownMenu.Separator className="my-1 h-px bg-border" />
+      <DropdownMenu.Item className={item} disabled={!s.table} onSelect={() => chain().addRowBefore().run()}>
+        {t("addRowBefore")}
+      </DropdownMenu.Item>
+      <DropdownMenu.Item className={item} disabled={!s.table} onSelect={() => chain().addRowAfter().run()}>
+        {t("addRowAfter")}
+      </DropdownMenu.Item>
+      <DropdownMenu.Item className={item} disabled={!s.table} onSelect={() => chain().addColumnBefore().run()}>
+        {t("addColumnBefore")}
+      </DropdownMenu.Item>
+      <DropdownMenu.Item className={item} disabled={!s.table} onSelect={() => chain().addColumnAfter().run()}>
+        {t("addColumnAfter")}
+      </DropdownMenu.Item>
+      <DropdownMenu.Item className={item} disabled={!s.table} onSelect={() => chain().deleteRow().run()}>
+        {t("deleteRow")}
+      </DropdownMenu.Item>
+      <DropdownMenu.Item className={item} disabled={!s.table} onSelect={() => chain().deleteColumn().run()}>
+        {t("deleteColumn")}
+      </DropdownMenu.Item>
+      <DropdownMenu.Separator className="my-1 h-px bg-border" />
+      <DropdownMenu.Item className={item} disabled={!s.canMerge} onSelect={() => chain().mergeCells().run()} data-testid="note-merge-cells">
+        {t("mergeCells")}
+      </DropdownMenu.Item>
+      <DropdownMenu.Item className={item} disabled={!s.canSplit} onSelect={() => chain().splitCell().run()}>
+        {t("splitCell")}
+      </DropdownMenu.Item>
+      <DropdownMenu.Item className={item} disabled={!s.table} onSelect={() => chain().toggleHeaderRow().run()}>
+        {t("toggleHeaderRow")}
+      </DropdownMenu.Item>
+      <DropdownMenu.Item className={item} disabled={!s.table} onSelect={() => chain().toggleHeaderCell().run()}>
+        {t("toggleHeaderCell")}
+      </DropdownMenu.Item>
+      <DropdownMenu.Separator className="my-1 h-px bg-border" />
+      <DropdownMenu.Item className={cn(item, "text-destructive")} disabled={!s.table} onSelect={() => chain().deleteTable().run()}>
+        {t("deleteTable")}
+      </DropdownMenu.Item>
+    </>
+  );
 
   return (
     <div className="@container/notetools border-b border-border/50">
@@ -370,9 +421,9 @@ export function NoteToolbar({ editor, parts, openLink }: { editor: Editor; parts
         >
           <Highlighter className="size-4" />
         </MenuButton>
-        <ToolbarButton onClick={() => chain().unsetColor().unsetBackgroundColor().unsetHighlight().run()} title={t("removeColour")}>
+        {!phone && <ToolbarButton onClick={() => chain().unsetColor().unsetBackgroundColor().unsetHighlight().run()} title={t("removeColour")}>
           <PaintbrushVertical className="size-4" />
-        </ToolbarButton>
+        </ToolbarButton>}
         <ToolbarButton onClick={() => chain().unsetAllMarks().run()} title={t("removeFormatting")}>
           <Eraser className="size-4" />
         </ToolbarButton>
@@ -391,56 +442,12 @@ export function NoteToolbar({ editor, parts, openLink }: { editor: Editor; parts
           <LinkIcon className="size-4" />
         </ToolbarButton>
         {parts.imageButton}
-        <MenuButton
-          title={t("table")}
-          active={s.table}
-          testId="note-table-menu"
-          menu={
-            <>
-              <DropdownMenu.Item className={item} disabled={s.table} onSelect={() => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>
-                {t("insertTable")}
-              </DropdownMenu.Item>
-              <DropdownMenu.Separator className="my-1 h-px bg-border" />
-              <DropdownMenu.Item className={item} disabled={!s.table} onSelect={() => chain().addRowBefore().run()}>
-                {t("addRowBefore")}
-              </DropdownMenu.Item>
-              <DropdownMenu.Item className={item} disabled={!s.table} onSelect={() => chain().addRowAfter().run()}>
-                {t("addRowAfter")}
-              </DropdownMenu.Item>
-              <DropdownMenu.Item className={item} disabled={!s.table} onSelect={() => chain().addColumnBefore().run()}>
-                {t("addColumnBefore")}
-              </DropdownMenu.Item>
-              <DropdownMenu.Item className={item} disabled={!s.table} onSelect={() => chain().addColumnAfter().run()}>
-                {t("addColumnAfter")}
-              </DropdownMenu.Item>
-              <DropdownMenu.Item className={item} disabled={!s.table} onSelect={() => chain().deleteRow().run()}>
-                {t("deleteRow")}
-              </DropdownMenu.Item>
-              <DropdownMenu.Item className={item} disabled={!s.table} onSelect={() => chain().deleteColumn().run()}>
-                {t("deleteColumn")}
-              </DropdownMenu.Item>
-              <DropdownMenu.Separator className="my-1 h-px bg-border" />
-              <DropdownMenu.Item className={item} disabled={!s.canMerge} onSelect={() => chain().mergeCells().run()} data-testid="note-merge-cells">
-                {t("mergeCells")}
-              </DropdownMenu.Item>
-              <DropdownMenu.Item className={item} disabled={!s.canSplit} onSelect={() => chain().splitCell().run()}>
-                {t("splitCell")}
-              </DropdownMenu.Item>
-              <DropdownMenu.Item className={item} disabled={!s.table} onSelect={() => chain().toggleHeaderRow().run()}>
-                {t("toggleHeaderRow")}
-              </DropdownMenu.Item>
-              <DropdownMenu.Item className={item} disabled={!s.table} onSelect={() => chain().toggleHeaderCell().run()}>
-                {t("toggleHeaderCell")}
-              </DropdownMenu.Item>
-              <DropdownMenu.Separator className="my-1 h-px bg-border" />
-              <DropdownMenu.Item className={cn(item, "text-destructive")} disabled={!s.table} onSelect={() => chain().deleteTable().run()}>
-                {t("deleteTable")}
-              </DropdownMenu.Item>
-            </>
-          }
-        >
-          <TableIcon className="size-4" />
-        </MenuButton>
+        {/* On a phone the table's menu is in ⋯, so the toolbar keeps to two rows. */}
+        {!phone && (
+          <MenuButton title={t("table")} active={s.table} testId="note-table-menu" menu={tableItems}>
+            <TableIcon className="size-4" />
+          </MenuButton>
+        )}
         {/* Wide: the rarer tools in the row; narrow: in the ⋯ menu. */}
         <div className="hidden items-center gap-0.5 @2xl/notetools:flex">
           <Sep />
@@ -467,11 +474,25 @@ export function NoteToolbar({ editor, parts, openLink }: { editor: Editor; parts
             <DropdownMenu.Portal>
               <DropdownMenu.Content align="end" sideOffset={4} className={content} onCloseAutoFocus={(e) => e.preventDefault()}>
                 {rare.map((r) => (
-                  <DropdownMenu.Item key={r.key} className={cn(item, r.active && "font-semibold")} disabled={r.disabled} onSelect={r.run}>
+                  <DropdownMenu.Item key={r.key} className={cn(item, r.active && "font-semibold")} disabled={"disabled" in r ? r.disabled : false} onSelect={r.run}>
                     {r.icon}
                     {r.title}
                   </DropdownMenu.Item>
                 ))}
+                {phone && (
+                  <DropdownMenu.Sub>
+                    <DropdownMenu.SubTrigger className={cn(item, s.table && "font-semibold")} data-testid="note-table-submenu">
+                      <TableIcon className="size-4" />
+                      <span className="flex-1">{t("table")}</span>
+                      <ChevronRight className="size-4" />
+                    </DropdownMenu.SubTrigger>
+                    <DropdownMenu.Portal>
+                      <DropdownMenu.SubContent sideOffset={4} className={content}>
+                        {tableItems}
+                      </DropdownMenu.SubContent>
+                    </DropdownMenu.Portal>
+                  </DropdownMenu.Sub>
+                )}
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
           </DropdownMenu.Root>

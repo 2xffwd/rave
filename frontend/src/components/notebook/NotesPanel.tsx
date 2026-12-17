@@ -422,7 +422,7 @@ export function NotesPanel() {
           {main && <div className="absolute inset-0 flex min-h-0 min-w-0 flex-col">{main}</div>}
         </div>
         {tabList.map((tb) => tb.noteId && <NoteTabWatcher key={`${tb.key}:${tb.noteId}`} noteId={tb.noteId} onGone={onGone} />)}
-        {isMobile && <AddFab label={t("newNote")} onClick={newHere} testId="notes-fab" covered={infoOpen} />}
+        {isMobile && <AddFab label={t("newNote")} onClick={newHere} testId="notes-fab" covered={infoOpen} lift={openId ? 44 : 0} />}
       </section>
       {!isMobile && ((openId && infoOpen) || sidePanel) && (
         <>
