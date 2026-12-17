@@ -164,6 +164,11 @@ fn folder_of(f: &FileRow) -> i64 {
     f.parent_id.unwrap_or(0)
 }
 
+/// 404 `FILES_DISABLED`: for what takes from Files outside its routes (a note's attachment).
+pub(crate) fn disabled() -> AppError {
+    status(StatusCode::NOT_FOUND, codes::DISABLED, "Files are not enabled on this server")
+}
+
 /// 404 `FILES_DISABLED` for every Files route unless `FILES_ENABLED`; 503
 /// `FILES_STORAGE_UNAVAILABLE` while the user's files are not where
 /// `FILES_DIR` says, or it is not this `DATA_DIR`'s

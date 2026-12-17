@@ -141,6 +141,17 @@ every set but *Off*: `e` edit the notes, `c` write a comment, `a` assignees (on 
 assign the task to yourself or not), `l` labels, `m` milestone, `d` due date, and Esc closes the
 task. The `?` overlay lists them when the Tasks view is open.
 
+## Notes
+
+In [Notes](notes.md#tabs), in every set but *Off*, also while you write in a note: Ctrl+J (⌘+J
+on a Mac) opens the [jump box](notes.md#jump-to-a-note) (in Notes only; elsewhere the key stays the
+browser's), Alt+W closes
+the note's tab, Alt+→ and Alt+← go to the next and previous tab (round the end), and
+Alt+Shift+T reopens the last closed tab. Ctrl+W, Ctrl+Tab and Ctrl+Shift+T stay the browser's
+own. On a Mac, ⌥+← and ⌥+→ still move by word while you type, and switch tabs only when the
+focus is outside the text; with a single tab, Alt+← keeps its usual meaning (Back). The `?`
+overlay lists these keys when Notes is open.
+
 ## Previews
 
 In an attachment's or a file's preview, whatever the shortcut set: ← and → step to the previous

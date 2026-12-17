@@ -20,6 +20,7 @@ function currentView(s: UiState): UrlView {
     chatRoomId: s.chatRoomId,
     contactId: s.contactId,
     filesPlace: s.filesPlace,
+    notesPlace: s.notesPlace,
   };
 }
 
@@ -49,6 +50,10 @@ function applyView(v: UrlView) {
   }
   if (v.viewMode === "files") {
     if (v.filesPlace !== s.filesPlace) s.setFilesPlace(v.filesPlace);
+    return;
+  }
+  if (v.viewMode === "notes") {
+    if (v.notesPlace !== s.notesPlace) s.setNotesPlace(v.notesPlace);
     return;
   }
   if (v.viewMode === "contacts") {
@@ -132,6 +137,7 @@ export function useUrlSync() {
         before.chatRoomId === after.chatRoomId &&
         before.contactId === after.contactId &&
         before.filesPlace === after.filesPlace &&
+        before.notesPlace === after.notesPlace &&
         before.query !== null &&
         after.query !== null;
       // Typing a Files search likewise.
@@ -140,7 +146,13 @@ export function useUrlSync() {
         after.viewMode === "files" &&
         !!before.filesPlace?.startsWith("search:") &&
         !!after.filesPlace?.startsWith("search:");
-      if (onlySearch || filesSearch) {
+      // And a Notes search.
+      const notesSearch =
+        before.viewMode === "notes" &&
+        after.viewMode === "notes" &&
+        !!before.notesPlace?.startsWith("search:") &&
+        !!after.notesPlace?.startsWith("search:");
+      if (onlySearch || filesSearch || notesSearch) {
         window.history.replaceState(window.history.state, "", next);
       } else {
         window.history.pushState(window.history.state, "", next);

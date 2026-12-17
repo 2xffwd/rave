@@ -35,6 +35,7 @@ vi.mock("@/hooks/useBoardSeen", async (importOriginal) => ({
   useSeeBoards: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock("@/hooks/useFiles", () => ({ useFilesEnabled: () => true }));
+vi.mock("@/hooks/useNotebook", () => ({ useNotebookEnabled: () => false }));
 vi.mock("@/hooks/useNavBadges", () => ({
   useMailUnread: () => 0,
   useMarkAllMailRead: () => ({ mutate: vi.fn(), isPending: false }),

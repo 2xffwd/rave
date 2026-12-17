@@ -63,9 +63,9 @@ describe("tasks in the calendar", () => {
   });
 
   it("shows a task on its day with a checkbox that ticks it, and opens it in Tasks", async () => {
-    api.get.mockResolvedValue({
-      tasks: [base, { ...base, id: "t2", title: "Dentist", due: "2027-03-15T09:30:00", due_all_day: false, completed: true }],
-    });
+    const tasks = { tasks: [base, { ...base, id: "t2", title: "Dentist", due: "2027-03-15T09:30:00", due_all_day: false, completed: true }] };
+    // The server's health (Notes off: no day-note marks), then the tasks.
+    api.get.mockImplementation(async (path: string) => (path === "/health" ? { status: "ok", capabilities: [] } : tasks));
     api.patch.mockResolvedValue({ ...base, completed: true });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderWithIntl(

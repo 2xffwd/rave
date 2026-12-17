@@ -559,6 +559,8 @@ async fn merge(ctx: &JobCtx, job_id: &str, source_id: &str, target_id: &str, mut
     db_call(ctx, move |c| {
         // Files with the tag get the other one too (Files share mail's tags).
         crate::files::db::merge_tag(c, &sid, &tid)?;
+        // And notes.
+        crate::notebook::db::merge_tag(c, &sid, &tid)?;
         if let Some(kw) = db::tags::start_tag_removal(c, &sid)? {
             db::tags::finish_tag_removal(c, &kw)?;
         }

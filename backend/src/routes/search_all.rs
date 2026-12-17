@@ -1,6 +1,7 @@
 //! Global search (issue #116): `GET /api/search/all?q=&limit=` →
 //! `{query, groups: [{kind, status, total, items}]}`, one group per product
-//! in a fixed order: `mail`, `chat`, `files`, `contacts`, `calendar`, `tasks`.
+//! in a fixed order: `mail`, `chat`, `files`, `contacts`, `calendar`, `tasks`,
+//! `notes`.
 //!
 //! Each product is asked through its own search (the same code, auth and
 //! switches as its own route), all at once, each with [`SOURCE_BUDGET`]:
@@ -21,6 +22,8 @@
 //!   comments are in its Matrix room, which no index holds). Open cards
 //!   first, then done ones; a title match before a notes or comment match.
 //!   Items as its `tasks`, each with `list_name` (its list or board).
+//! - `notes`: `GET /api/notebook/search` (NOTES_ENABLED): titles, text and
+//!   tags of the notebook, best first; items as its `items`.
 //!
 //! `status` is `ok`, `off` (the product is not on for this user or server:
 //! no items), `timeout` (it took longer than its budget: no items, the
@@ -74,6 +77,7 @@ pub enum Kind {
     Contacts,
     Calendar,
     Tasks,
+    Notes,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -175,7 +179,8 @@ pub async fn search_all(
         (Kind::Files, Box::pin(files(session.clone(), services.clone(), q.clone(), limit))),
         (Kind::Contacts, Box::pin(contacts(session.clone(), services.clone(), q.clone(), limit))),
         (Kind::Calendar, Box::pin(calendar(session.clone(), services.clone(), q.clone(), limit))),
-        (Kind::Tasks, Box::pin(tasks(session, services, q.clone(), limit))),
+        (Kind::Tasks, Box::pin(tasks(session.clone(), services.clone(), q.clone(), limit))),
+        (Kind::Notes, Box::pin(notes(session, services, q.clone(), limit))),
     ];
     let groups = gather(sources, SOURCE_BUDGET).await;
     Ok(Json(json!({ "query": q, "groups": groups })).into_response())
@@ -232,6 +237,18 @@ async fn files(session: SessionState, s: AppServices, q: String, limit: usize) -
     let mut v = answer(crate::routes::files::search(Extension(session), s, Query(params)).await).await?;
     let total = v["total"].as_u64();
     Ok(Some((array(&mut v, "items"), total)))
+}
+
+async fn notes(session: SessionState, s: AppServices, q: String, limit: usize) -> Result<Found, AppError> {
+    test_delay(&session.user_hash, Kind::Notes).await;
+    // As the notebook routes' guard.
+    if !s.config.notebook_on() {
+        return Ok(None);
+    }
+    let r = crate::routes::notebook::search_notes(&s, &session, &q, 0, limit as u32, true).await?;
+    let total = r.total as u64;
+    let items = r.items.into_iter().map(|n| serde_json::to_value(n).unwrap_or(Value::Null)).collect();
+    Ok(Some((items, Some(total))))
 }
 
 async fn contacts(session: SessionState, s: AppServices, q: String, limit: usize) -> Result<Found, AppError> {

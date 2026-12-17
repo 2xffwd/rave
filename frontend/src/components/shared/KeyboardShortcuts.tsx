@@ -68,9 +68,10 @@ export function KeyboardShortcuts() {
   const viewMode = useUiStore((s) => s.viewMode);
   const bindings = useMemo(() => resolveBindings(preset), [preset]);
   const mac = useMemo(() => isMacPlatform(), []);
-  const groups = SHORTCUT_GROUPS.map((g) => ({ ...g, actions: g.actions.filter((a) => bindings[a]?.length) })).filter(
-    (g) => g.actions.length > 0,
-  );
+  // The note tabs' keys only in Notes, where they work.
+  const groups = SHORTCUT_GROUPS.filter((g) => g.id !== "notes" || viewMode === "notes")
+    .map((g) => ({ ...g, actions: g.actions.filter((a) => bindings[a]?.length) }))
+    .filter((g) => g.actions.length > 0);
 
   const changeSet = () => {
     const ui = useUiStore.getState();

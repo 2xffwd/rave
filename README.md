@@ -105,6 +105,18 @@ connect their own Matrix account when `MATRIX_EXTERNAL=on`. The
 [chat guide](docs/chat.md) covers turning it on, signing in to each network, what each one
 supports, what the server can see and the known limits.
 
+## Notes
+
+A notebook next to the mail (beta), inspired by Trilium: a tree of notes at any depth, tabs, a
+jump box, Mermaid diagrams and tables, day notes with the day's agenda beside them, templates,
+mail saved as a note, and an import of your Trilium export. More in [Notes](docs/notes.md).
+
+<p align="center">
+  <img src="docs/screenshots/notes-phone.webp" alt="Notes on a phone in the dark theme: the Launch plan note with its tag, the formatting bar, a Mermaid flowchart and a checklist, and the path bar showing the note is in two places, above the bottom bar with Mail, Notes, Calendar, Tasks and Files" width="22%">
+  &nbsp;
+  <img src="docs/screenshots/notes-desktop.webp" alt="Notes on the desktop in the dark theme: the tree with projects, meeting notes and the journal of day notes, three tabs, and today's day note with a checklist, a Mermaid flowchart and a table; beside it the day notes calendar and the day's agenda" width="73%">
+</p>
+
 ## Quick start
 
 On a machine with Docker and the compose plugin and about 1 GB of free memory:
@@ -128,7 +140,7 @@ Also on the web at **[rave.sensnology.se/docs](https://rave.sensnology.se/docs/)
 - [Install the stack](deploy/stack/README.md) · [Getting started and running it](docs/getting-started.md) · [Proxmox LXC / Debian without Docker](docs/proxmox.md) · [CasaOS and ZimaOS](docs/casaos.md) · [umbrelOS](docs/umbrel.md) · [Unraid](docs/unraid.md) · [TrueNAS SCALE](docs/truenas.md) · [Synology DSM](docs/synology.md)
 - [Overview](docs/features.md) · [Mail](docs/mail.md) · [Search](docs/search.md) · [Contacts](docs/contacts.md) · [Tasks and boards](docs/tasks.md) · [Privacy and security](docs/privacy-security.md) · [Keyboard shortcuts](docs/keyboard-shortcuts.md) · [Configuration](docs/configuration.md)
 - [Browser, PWA and Android app](docs/apps.md) · [Android app and push](docs/android.md)
-- [Accounts and sending](docs/other-accounts.md) · [Calendar](docs/calendar.md) · [Chat](docs/chat.md) · [Files](docs/files.md) · [Document editors](deploy/office/README.md)
+- [Accounts and sending](docs/other-accounts.md) · [Calendar](docs/calendar.md) · [Chat](docs/chat.md) · [Files](docs/files.md) · [Notes](docs/notes.md) · [Document editors](deploy/office/README.md)
 - [Reverse proxy](docs/reverse-proxy.md) · [Existing mail server](docs/mail-server.md) · [Virtualmin with Podman](docs/virtualmin.md)
 - [Search, attachments and OCR](docs/search.md) · [Message bodies on the server](docs/body-cache.md)
 - [AI agents (MCP)](docs/mcp.md) · [Webhooks](docs/webhooks.md) · [Unread badge API](docs/badge-api.md) · [Translating](docs/translating.md) · [Development](docs/development.md) · [Architecture](docs/architecture.md)

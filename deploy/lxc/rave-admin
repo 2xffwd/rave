@@ -3109,7 +3109,7 @@ mautrix-instagram|v0.2612.0|https://github.com/mautrix/meta/releases/download/v0
 mautrix-slack|v0.2612.0|https://github.com/mautrix/slack/releases/download/v0.2612.0/mautrix-slack-{arch}|c9d2dc702696cf3ba6776ccdbe4105958f493a67ce47041e924eaade8c4ddb2e|b55cf52ea479950d6db0ff80b6416e46820be41a985b3c5a0cfee5ea087eebc6
 mautrix-linkedin|v0.2611.0|https://github.com/mautrix/linkedin/releases/download/v0.2611.0/mautrix-linkedin-{arch}|226c45b625c86a3e54c4d5dc61e59232b268b0ef54e40694af9c6c0e46e7092a|61e14bc025d45cdfa2e804f1f1bf1521cd8c35ec974f0e8ffb8f1f4cfa4e3aff
 mautrix-bluesky|v0.2510.0|https://github.com/mautrix/bluesky/releases/download/v0.2510.0/mautrix-bluesky-{arch}|2daf282ab097c5eec207c1bf14c4f26dc3c35b8140f2020ae2cf2002095297b6|53e2bf86841df9c6b8b7aacea6d47a15d5980945196d43772490f3e4bba6fb6d
-mautrix-twitter|v0.2609.0|https://github.com/mautrix/twitter/releases/download/v0.2609.0/mautrix-twitter-{arch}|69034fce34662b35b3e589ab054648177c815ddd8062452ed35075c6898c49d6|80d6bdbf77121c06d907e9219d527be52e958983be6055d562be1dea4e1a1d33'
+mautrix-twitter|v0.2612.0|https://github.com/mautrix/twitter/releases/download/v0.2612.0/mautrix-twitter-{arch}|ac96147f0ec4e17b83d56b88fdf26b1cef390db1842dacf3d49fb784ffd363f8|c7cb3fcbb9dbf70ea55a130f910efd926b3f64b0d3c753c7cf6c04c3c6baa337'
 
 # Every bridge this script can install, one per line.
 chat_known_bridges() {

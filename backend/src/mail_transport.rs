@@ -284,6 +284,7 @@ mod tests {
             files_public_links: true,
             files_public_link_max_days: 0,
             files_sharing: true,
+            notes_enabled: true,
             server_search: "auto".into(),
             body_cache_days: "30".into(),
             body_cache_recent_open_days: 14,

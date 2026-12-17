@@ -51,6 +51,11 @@ vi.mock("@/hooks/useCalendarStickers", () => ({
   usePutSticker: () => ({ mutate: vi.fn() }),
   useDeleteSticker: () => ({ mutate: vi.fn() }),
 }));
+vi.mock("../dayNotes", () => ({
+  useCalendarDayNotes: () => ({ notes: new Map(), open: undefined }),
+  useOpenDayNoteAction: () => undefined,
+  DayNoteMark: () => null,
+}));
 vi.mock("@/hooks/useFloatingWindow", () => ({
   useFloatingWindow: () => ({
     attachWindow: () => {},

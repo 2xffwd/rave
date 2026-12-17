@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Calendar, ChevronLeft, Command, FileText, Folder, ListTodo, Loader2, Mail, MessageCircle, Search, User } from "lucide-react";
+import { Calendar, ChevronLeft, Command, FileText, Folder, ListTodo, Loader2, Mail, MessageCircle, NotebookPen, Search, User } from "lucide-react";
 import { Dialog } from "@/components/ui/Dialog";
 import { Highlighted } from "@/components/mail/Highlighted";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -35,6 +35,7 @@ const KIND_ICON: Record<GlobalSearchKind, typeof Mail> = {
   mail: Mail,
   chat: MessageCircle,
   files: FileText,
+  notes: NotebookPen,
   contacts: User,
   calendar: Calendar,
   tasks: ListTodo,
@@ -404,6 +405,22 @@ function useSections({
         const secondary = f.snippet ? <Highlighted text={f.snippet} ranges={f.snippet_highlights ?? []} /> : f.path || undefined;
         return { primary: mark(f.name), secondary, aside: formatListDate(new Date(f.modified_at * 1000)) };
       }
+      case "notes": {
+        const n = hit.item;
+        // A match in the text: the words around it; else where the note is.
+        const secondary = n.snippet ? <Highlighted text={n.snippet} ranges={n.snippet_highlights ?? []} /> : n.path || undefined;
+        const primary = n.icon ? (
+          <>
+            <span className="mr-1" aria-hidden>
+              {n.icon}
+            </span>
+            {mark(n.title)}
+          </>
+        ) : (
+          mark(n.title)
+        );
+        return { primary, secondary, aside: formatListDate(new Date(n.modified_at * 1000)) };
+      }
       case "contacts": {
         const c = hit.item;
         return { primary: mark(c.name || c.email), secondary: c.name ? mark(c.email) : c.company || undefined };
@@ -425,11 +442,12 @@ function useSections({
   }
 }
 
-/** The nav label of each product (Mail, Chat, Files, Contacts, Calendar, Tasks). */
-const NAV_LABEL: Record<GlobalSearchKind, "mail" | "chat" | "files" | "contacts" | "calendar" | "tasks"> = {
+/** The nav label of each product (Mail, Chat, Files, Notes, Contacts, Calendar, Tasks). */
+const NAV_LABEL: Record<GlobalSearchKind, "mail" | "chat" | "files" | "notes" | "contacts" | "calendar" | "tasks"> = {
   mail: "mail",
   chat: "chat",
   files: "files",
+  notes: "notes",
   contacts: "contacts",
   calendar: "calendar",
   tasks: "tasks",
@@ -444,6 +462,8 @@ function groupHits(group: GlobalSearchGroup): GlobalHit[] {
       return group.items.map((item) => ({ kind: "chat", item }));
     case "files":
       return group.items.filter((f) => f.kind !== "folder").map((item) => ({ kind: "files", item }));
+    case "notes":
+      return group.items.map((item) => ({ kind: "notes", item }));
     case "contacts":
       return group.items.map((item) => ({ kind: "contacts", item }));
     case "calendar":

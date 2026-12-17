@@ -77,6 +77,15 @@ trash, the same tags as mail, search inside documents, every mail attachment and
 place, an import from Google Drive, and editors for Word, Excel, PowerPoint, PDF and pictures
 (beta). More in [Files](files.md), and [editing](files.md#editing-beta).
 
+### Notes
+
+A notebook next to the mail (beta), inspired by Trilium: a tree of Markdown notes at any depth
+where one note can be in several places, tabs, a jump box (Ctrl+J), a slash menu, tables, code
+blocks and Mermaid diagrams, links between notes with backlinks, the same tags as mail, templates,
+a journal of day notes with the day's agenda beside them, revisions, a trash, attachments (also
+from Files and Immich), search, mail saved as a note, an import of your Trilium export and AI
+agents that read and write notes you have not hidden from them. More in [Notes](notes.md).
+
 ### Chat
 
 WhatsApp, Signal, Telegram, Slack and other networks, and your own Matrix account, next to your

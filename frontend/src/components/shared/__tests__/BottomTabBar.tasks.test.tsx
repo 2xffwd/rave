@@ -27,6 +27,7 @@ vi.mock("@/hooks/useBoardSeen", async (importOriginal) => ({
 }));
 const files = vi.hoisted(() => ({ enabled: false }));
 vi.mock("@/hooks/useFiles", () => ({ useFilesEnabled: () => files.enabled }));
+vi.mock("@/hooks/useNotebook", () => ({ useNotebookEnabled: () => false }));
 vi.mock("@/hooks/useNavBadges", () => ({ useMailUnread: () => 0, useMarkAllMailRead: () => ({ mutate: vi.fn(), isPending: false }), useOpenOldestUnread: () => async () => false }));
 
 describe("bottom tabs on a phone", () => {
