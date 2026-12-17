@@ -16,12 +16,14 @@
 //! - [`html_md`]: HTML (Trilium's bodies) to Markdown with that subset.
 //! - [`trilium`]: the import of a Trilium export zip, in the background.
 //! - [`export`]: a subtree as a zip of Markdown files.
+//! - [`capture`]: notes from outside: a mail as a note, the Inbox.
 //! - [`index`]: the notebook's search index (Tantivy, next to mail's).
 //!
 //! Attachments are blobs of the Files store (`crate::files::store`) and rows
 //! in `file_blobs`, so the Files quota counts them and the Files orphan
 //! sweep knows them; Notes does not need Files to be on.
 
+pub mod capture;
 pub mod db;
 pub mod export;
 pub mod html_md;

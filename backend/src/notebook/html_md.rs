@@ -83,7 +83,7 @@ const BLOCK: &[&str] = &[
     "header", "footer", "aside", "main", "nav", "details", "summary", "dl", "dt", "dd", "caption", "thead", "tbody", "tfoot", "tr", "td", "th",
 ];
 
-fn clean(html: &str) -> String {
+fn clean(html: &str, schemes: &[&'static str]) -> String {
     let tags: std::collections::HashSet<&str> = [
         "p", "div", "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "em", "i", "u", "s", "del", "strike", "sub", "sup", "mark", "code", "pre",
         "blockquote", "ul", "ol", "li", "a", "img", "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption", "span", "figure", "figcaption", "label",
@@ -104,7 +104,7 @@ fn clean(html: &str) -> String {
         .add_tag_attributes("ol", ["start"])
         .add_tag_attributes("font", ["color"])
         .link_rel(None)
-        .url_schemes(["http", "https", "mailto"].into_iter().collect())
+        .url_schemes(schemes.iter().copied().collect())
         .url_relative(ammonia::UrlRelative::PassThrough)
         .strip_comments(true);
     b.clean(html).to_string()
@@ -230,6 +230,8 @@ fn parse_attrs(s: &str) -> Vec<(String, String)> {
 struct Writer<'a> {
     resolve: &'a mut dyn Resolve,
     lossy: HashMap<String, usize>,
+    /// A mail's HTML: tables used for layout are read as their cells' content.
+    mail: bool,
 }
 
 fn escape_text(s: &str) -> String {
@@ -529,6 +531,15 @@ impl Writer<'_> {
                 }
             }
             "ul" | "ol" => out.push(self.list(n)),
+            "table" if self.mail && layout_table(n) => {
+                let mut rows = Vec::new();
+                collect_rows(n, &mut rows);
+                for r in rows {
+                    for c in r.kids().iter().filter(|c| matches!(c.name(), "td" | "th")) {
+                        out.extend(self.blocks(c.kids()));
+                    }
+                }
+            }
             "table" => out.push(self.table(n)),
             "li" => {
                 // A list item outside a list: as a bullet.
@@ -685,6 +696,18 @@ fn collect_rows<'a>(n: &'a Node, out: &mut Vec<&'a Node>) {
     }
 }
 
+/// Whether a mail's table lays the message out rather than holding data:
+/// a table inside it, pictures or headings in it, or a single row or column
+/// (newsletters are tables of tables; a table of figures is neither).
+fn layout_table(n: &Node) -> bool {
+    let mut rows = Vec::new();
+    collect_rows(n, &mut rows);
+    let columns = rows.iter().map(|r| r.kids().iter().filter(|c| matches!(c.name(), "td" | "th")).count()).max().unwrap_or(0);
+    rows.len() < 2
+        || columns < 2
+        || rows.iter().any(|r| find(r, &|x: &Node| matches!(x.name(), "table" | "img" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6")).is_some())
+}
+
 fn find<'a>(n: &'a Node, f: &dyn Fn(&Node) -> bool) -> Option<&'a Node> {
     for k in n.kids() {
         if f(k) {
@@ -733,10 +756,28 @@ fn link_dest(t: &str) -> String {
 pub fn convert(html: &str, resolve: &mut dyn Resolve) -> Converted {
     // A whole document's body; Trilium's export wraps the content in
     // `<div class="ck-content">` after an `<h1>` with the title.
-    let cleaned = clean(html);
+    let cleaned = clean(html, &["http", "https", "mailto"]);
     let tree = parse(&cleaned);
     let content = find_class(&tree, "ck-content").map(|n| n.kids().to_vec()).unwrap_or(tree);
-    let mut w = Writer { resolve, lossy: HashMap::new() };
+    write(content, resolve, false)
+}
+
+/// Convert a mail's HTML to Markdown: as [`convert`], but its own parts'
+/// pictures (`cid:`) reach `resolve`, and the tables mail uses for layout
+/// are read as the content of their cells, one after the other.
+pub fn convert_mail(html: &str, resolve: &mut dyn Resolve) -> Converted {
+    let cleaned = clean(html, &["http", "https", "mailto", "cid"]);
+    write(parse(&cleaned), resolve, true)
+}
+
+/// Text written as Markdown text (`*`, `_`, `[` and the like escaped), for
+/// a line made around it.
+pub fn escape(text: &str) -> String {
+    escape_text(&collapse_ws(text))
+}
+
+fn write(content: Vec<Node>, resolve: &mut dyn Resolve, mail: bool) -> Converted {
+    let mut w = Writer { resolve, lossy: HashMap::new(), mail };
     let blocks = w.blocks(&content);
     let markdown = blocks.into_iter().filter(|b| !b.trim().is_empty()).collect::<Vec<_>>().join("\n\n");
     let markdown = super::sanitize::sanitize(&markdown).into_owned();
@@ -875,5 +916,27 @@ mod tests {
                     <div class=\"ck-content\"><p># not a heading</p><p>1. not a list</p></div></div></body></html>";
         assert_eq!(md(page), "\\# not a heading\n\n1\\. not a list\n");
         assert_eq!(drop_title_heading("# My note\n\nText\n", "My note"), "Text\n");
+    }
+
+    #[test]
+    fn a_mails_layout_tables_are_read_as_their_content_and_its_own_pictures_resolved() {
+        struct Cids;
+        impl Resolve for Cids {
+            fn link(&mut self, href: &str) -> Option<String> {
+                Plain.link(href)
+            }
+            fn image(&mut self, src: &str) -> Option<String> {
+                src.strip_prefix("cid:").map(|c| format!("attachment:{}", c.replace(['@', '.'], "")))
+            }
+        }
+        let mail = "<html><head><style>p{}</style></head><body><table role=\"presentation\"><tr><td>\
+                    <table><tr><td><h1>News</h1></td></tr><tr><td><p>Hello <b>you</b></p><img src=\"cid:logo@x.example\" alt=\"Logo\">\
+                    <img src=\"https://tracker.example/p.gif\"></td></tr></table></td></tr></table>\
+                    <table><tr><th>Item</th><th>Price</th></tr><tr><td>Tea</td><td>3</td></tr></table></body></html>";
+        let c = convert_mail(mail, &mut Cids);
+        assert_eq!(c.markdown, "# News\n\nHello **you**\n\n![Logo](attachment:logoxexample)\n\n| Item | Price |\n| --- | --- |\n| Tea | 3 |\n");
+        // An import's HTML never takes a mail's parts.
+        assert_eq!(convert("<img src=\"cid:logo@x.example\" alt=\"L\">", &mut Cids).markdown, "");
+        assert_eq!(escape("a *b* [c]\n d_e"), "a \\*b\\* \\[c\\] d_e");
     }
 }

@@ -9735,6 +9735,7 @@ mod webdav;
 mod files_import;
 mod files_share;
 mod notebook;
+mod notebook_capture;
 
 mod search_all;
 
