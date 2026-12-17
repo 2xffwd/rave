@@ -922,7 +922,7 @@ pub async fn remove_tag(Extension(session): Extension<SessionState>, services: A
 fn revision_entry(r: ndb::RevisionRow, with_body: bool) -> NoteRevisionEntry {
     NoteRevisionEntry {
         id: r.id,
-        size: r.body.len() as i64,
+        size: r.size,
         title: r.title,
         format: r.format,
         created_at: r.created_at,

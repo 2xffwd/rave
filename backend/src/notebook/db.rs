@@ -451,8 +451,9 @@ pub struct NoteChange {
     /// for changes that do not touch the body or title, and appends).
     pub if_match: Option<String>,
     pub by: String,
-    /// Always keep what was there as a revision first (agents' writes, a
-    /// restore), with this reason.
+    /// The reason a revision taken before this change gets (`agent`).
+    /// `restore` always keeps what was there; other reasons follow the
+    /// usual rule (`snapshot_due`).
     pub snapshot: Option<&'static str>,
 }
 
@@ -483,10 +484,9 @@ pub fn keep_revision(conn: &Connection, note: &str, k: Kept, now: i64) -> R<i64>
 
 /// Change a note. A change of title or body based on another etag than
 /// the current one is not made: what was sent is kept as a `conflict`
-/// revision ([`NotebookError::Conflict`]). Before the body or title
-/// changes, what was there becomes a revision when the last one is older
-/// than [`REVISION_INTERVAL`], when someone else made the last save, or
-/// always with `snapshot`.
+/// revision ([`NotebookError::Conflict`]; once, when it is sent again).
+/// Before the body or title changes, what was there may become a revision
+/// (`snapshot_due`; always for a restore).
 pub fn update(conn: &Connection, id: &str, ch: &NoteChange, now: i64) -> R<NoteRow> {
     // A stale save: what was sent is kept (in its own transaction: the
     // change itself is not made).
@@ -494,7 +494,20 @@ pub fn update(conn: &Connection, id: &str, ch: &NoteChange, now: i64) -> R<NoteR
     match stale {
         Ok(n) => Ok(n),
         Err(sent) => {
-            let rid = tx(conn, |c| add_revision(c, &sent, "markdown", &ch.by, "conflict", now))?;
+            // The same stale save sent again (a tab retrying) is kept once.
+            let rid = tx(conn, |c| {
+                let newest: Option<(i64, String, String)> = c
+                    .query_row(
+                        "SELECT id, title, body FROM note_revisions WHERE note_id = ?1 AND reason = 'conflict' ORDER BY id DESC LIMIT 1",
+                        [id],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )
+                    .optional()?;
+                match newest {
+                    Some((rid, t, b)) if t == sent.title && b == sent.body => Ok(rid),
+                    _ => add_revision(c, &sent, "markdown", &ch.by, "conflict", now),
+                }
+            })?;
             Err(NotebookError::Conflict(rid))
         }
     }
@@ -521,12 +534,10 @@ fn change(c: &Connection, id: &str, ch: &NoteChange, now: i64) -> R<Result<NoteR
             return Ok(Err(sent));
         }
         if content {
-            let last: Option<i64> = c.query_row("SELECT MAX(created_at) FROM note_revisions WHERE note_id = ?1 AND reason != 'conflict'", [id], |r| r.get(0))?;
-            let due = last.is_none_or(|t| now - t >= REVISION_INTERVAL) || cur.modified_by != ch.by;
-            if let Some(reason) = ch.snapshot {
-                add_revision(c, &cur, "markdown", &cur.modified_by, reason, now)?;
-            } else if due && !(cur.body.is_empty() && cur.title.is_empty()) {
-                add_revision(c, &cur, "markdown", &cur.modified_by, "interval", now)?;
+            if ch.snapshot == Some(RESTORE) {
+                add_revision(c, &cur, "markdown", &cur.modified_by, RESTORE, now)?;
+            } else if snapshot_due(c, &cur, body.as_deref(), &ch.by, now)? {
+                add_revision(c, &cur, "markdown", &cur.modified_by, ch.snapshot.unwrap_or("interval"), now)?;
             }
             let title = title.unwrap_or(cur.title.clone());
             let body = body.unwrap_or(cur.body.clone());
@@ -545,6 +556,46 @@ fn change(c: &Connection, id: &str, ch: &NoteChange, now: i64) -> R<Result<NoteR
         get(c, id).map(Ok)
     }
 }
+
+/// The snapshot reason of [`restore_revision`]: always taken.
+const RESTORE: &str = "restore";
+
+/// Whether what `cur` holds should become a revision before a save by `by`
+/// changes the body to `body` (`None`: unchanged). Due when the last
+/// revision is older than [`REVISION_INTERVAL`], when another client
+/// (web, android, an agent's token) made the last save, or when the save
+/// takes a lot away (a paragraph deleted by mistake). Agents' writes go by
+/// the same rule: an agent appending ten times in a minute makes one
+/// snapshot, not ten. Never for an empty body (a note with only its title)
+/// or a copy of the newest revision: those only clutter the list.
+fn snapshot_due(c: &Connection, cur: &NoteRow, body: Option<&str>, by: &str, now: i64) -> R<bool> {
+    if cur.body.is_empty() {
+        return Ok(false);
+    }
+    let newest: Option<(String, String)> = c
+        .query_row(
+            "SELECT title, body FROM note_revisions WHERE note_id = ?1 AND reason != 'conflict' AND format = 'markdown' ORDER BY id DESC LIMIT 1",
+            [&cur.id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    if newest.as_ref().is_some_and(|(t, b)| *t == cur.title && *b == cur.body) {
+        return Ok(false);
+    }
+    let last: Option<i64> = c.query_row("SELECT MAX(created_at) FROM note_revisions WHERE note_id = ?1 AND reason != 'conflict'", [&cur.id], |r| r.get(0))?;
+    Ok(last.is_none_or(|t| now - t >= REVISION_INTERVAL) || cur.modified_by != by || body.is_some_and(|b| shrinks(&cur.body, b)))
+}
+
+/// Whether a save from `old` to `new` loses a lot: more than
+/// [`SHRINK_BYTES`], or more than 30 % (and at least 100 bytes, so typing
+/// in a short note does not count).
+fn shrinks(old: &str, new: &str) -> bool {
+    let lost = old.len().saturating_sub(new.len());
+    lost > SHRINK_BYTES || (lost >= 100 && lost * 10 > old.len() * 3)
+}
+
+/// A save that takes away more than this (bytes) keeps what was there.
+const SHRINK_BYTES: usize = 500;
 
 /// Add text at the end of the note's body (a line of its own, a blank line
 /// before it), whatever its etag: what agents and quick capture do.
@@ -797,7 +848,10 @@ pub struct RevisionRow {
     pub id: i64,
     pub note_id: String,
     pub title: String,
+    /// Empty in [`revisions`] (a list), the text in [`revision`].
     pub body: String,
+    /// The body's length in bytes.
+    pub size: i64,
     pub format: String,
     pub created_at: i64,
     pub created_by: String,
@@ -816,15 +870,19 @@ fn revision_row(r: &rusqlite::Row) -> rusqlite::Result<RevisionRow> {
         created_by: r.get(6)?,
         reason: r.get(7)?,
         pinned: r.get(8)?,
+        size: r.get(9)?,
     })
 }
 
-const REV_COLS: &str = "id, note_id, title, body, format, created_at, created_by, reason, pinned";
+const REV_COLS: &str = "id, note_id, title, body, format, created_at, created_by, reason, pinned, length(CAST(body AS BLOB))";
+/// [`REV_COLS`] without the bodies: a list (a note may have hundreds of
+/// revisions of a large body).
+const REV_LIST_COLS: &str = "id, note_id, title, '', format, created_at, created_by, reason, pinned, length(CAST(body AS BLOB))";
 
-/// The note's revisions, newest first.
+/// The note's revisions, newest first, without their bodies (only sizes).
 pub fn revisions(conn: &Connection, note: &str) -> R<Vec<RevisionRow>> {
     get(conn, note)?;
-    let mut stmt = conn.prepare(&format!("SELECT {REV_COLS} FROM note_revisions WHERE note_id = ?1 ORDER BY id DESC"))?;
+    let mut stmt = conn.prepare(&format!("SELECT {REV_LIST_COLS} FROM note_revisions WHERE note_id = ?1 ORDER BY id DESC"))?;
     let rows = stmt.query_map([note], revision_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rows)
 }
@@ -843,7 +901,7 @@ pub fn restore_revision(conn: &Connection, note: &str, id: i64, by: &str, now: i
         if rev.format != "markdown" {
             return Err(NotebookError::Invalid("This revision is an imported original, kept to look at"));
         }
-        update(c, note, &NoteChange { title: Some(rev.title), body: Some(rev.body), by: by.to_string(), snapshot: Some("restore"), ..Default::default() }, now)
+        update(c, note, &NoteChange { title: Some(rev.title), body: Some(rev.body), by: by.to_string(), snapshot: Some(RESTORE), ..Default::default() }, now)
     })
 }
 
@@ -1476,15 +1534,32 @@ pub fn strip_theme_colours(conn: &Connection, now: i64) -> R<usize> {
     })
 }
 
+/// Conflict revisions (stale saves) kept per note, the newest.
+pub const MAX_CONFLICTS: usize = 20;
+/// Days a conflict revision is kept (unless pinned).
+pub const CONFLICT_DAYS: i64 = 30;
+
+/// Which of a note's conflict revisions (newest first) go: those older than
+/// [`CONFLICT_DAYS`] and those beyond the newest [`MAX_CONFLICTS`]. Unlike
+/// Files, where a conflict version stays until the file goes, a note's
+/// conflicts age out: a tab left open on an old copy can make one with
+/// every autosave, and a month is long enough to notice one.
+fn conflicts_to_prune(conflicts: &[RevisionRow], now: i64) -> Vec<i64> {
+    let day = crate::files::retention::DAY;
+    conflicts.iter().enumerate().filter(|(rank, r)| *rank >= MAX_CONFLICTS || now - r.created_at >= CONFLICT_DAYS * day).map(|(_, r)| r.id).collect()
+}
+
 /// Prune old revisions (as Files versions) and delete what has been in the
 /// trash for `crate::files::retention::TRASH_DAYS`.
 pub fn maintain(conn: &Connection, now: i64) -> R<Maintained> {
     use crate::files::retention;
-    let mut stmt = conn.prepare("SELECT note_id FROM note_revisions GROUP BY note_id HAVING COUNT(*) > 1")?;
+    let mut stmt = conn.prepare("SELECT DISTINCT note_id FROM note_revisions")?;
     let notes: Vec<String> = stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     let mut drop = Vec::new();
     for n in notes {
-        let revs: Vec<crate::files::db::VersionRow> = revisions(conn, &n)?
+        let (conflicts, saves): (Vec<RevisionRow>, Vec<RevisionRow>) = revisions(conn, &n)?.into_iter().partition(|r| r.reason == "conflict" && !r.pinned);
+        drop.extend(conflicts_to_prune(&conflicts, now));
+        let revs: Vec<crate::files::db::VersionRow> = saves
             .into_iter()
             .map(|r| crate::files::db::VersionRow {
                 id: r.id,
@@ -1495,7 +1570,7 @@ pub fn maintain(conn: &Connection, now: i64) -> R<Maintained> {
                 created_by: r.created_by,
                 note: None,
                 pinned: r.pinned || r.format != "markdown",
-                conflict: r.reason == "conflict",
+                conflict: false,
                 base_version_id: None,
             })
             .collect();

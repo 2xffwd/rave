@@ -126,18 +126,25 @@ fn links_and_backlinks_follow_the_bodies() {
     assert!(backlinks(&c, &a).unwrap().is_empty());
 }
 
+/// The note's revision bodies, newest first.
+fn rev_bodies(c: &rusqlite::Connection, id: &str) -> Vec<String> {
+    revisions(c, id).unwrap().into_iter().map(|r| revision(c, id, r.id).unwrap().body).collect()
+}
+
 #[test]
 fn revisions_conflicts_and_restore() {
     let c = open_test_db();
     let id = note(&c, None, "Draft");
     let n = update(&c, &id, &NoteChange { body: Some("one".into()), by: "web".into(), ..Default::default() }, T).unwrap();
-    // A save right after another by the same client: no new revision.
-    let n = update(&c, &id, &NoteChange { body: Some("two".into()), if_match: Some(n.etag), by: "web".into(), ..Default::default() }, T + 5).unwrap();
-    assert_eq!(revisions(&c, &id).unwrap().len(), 1, "the first text was kept when the empty note got one");
+    assert!(revisions(&c, &id).unwrap().is_empty(), "an empty body (a title only) is not kept");
+    // The first text is kept (there is no revision yet); a save right
+    // after another by the same client makes none.
+    let n = update(&c, &id, &NoteChange { body: Some("twoo".into()), if_match: Some(n.etag), by: "web".into(), ..Default::default() }, T + 5).unwrap();
+    let n = update(&c, &id, &NoteChange { body: Some("two".into()), if_match: Some(n.etag), by: "web".into(), ..Default::default() }, T + 6).unwrap();
+    assert_eq!(rev_bodies(&c, &id), ["one"]);
     // Ten minutes on: what was there becomes a revision.
     let n = update(&c, &id, &NoteChange { body: Some("three".into()), if_match: Some(n.etag.clone()), by: "web".into(), ..Default::default() }, T + REVISION_INTERVAL + 10).unwrap();
-    let revs = revisions(&c, &id).unwrap();
-    assert_eq!(revs[0].body, "two");
+    assert_eq!(rev_bodies(&c, &id)[0], "two");
     // A stale save is kept as a conflict revision, nothing else changes.
     let stale = update(&c, &id, &NoteChange { body: Some("from an old tab".into()), if_match: Some("old".into()), by: "web".into(), ..Default::default() }, T + 700);
     let Err(NotebookError::Conflict(rid)) = stale else { panic!("{stale:?}") };
@@ -148,10 +155,10 @@ fn revisions_conflicts_and_restore() {
     update(&c, &id, &NoteChange { body: Some("agent".into()), if_match: Some(n.etag), by: "mcp:t1".into(), snapshot: Some("agent"), ..Default::default() }, T + 701).unwrap();
     assert_eq!(revisions(&c, &id).unwrap().len(), before + 1);
     // Restore: the current text is kept first.
-    let two = revisions(&c, &id).unwrap().into_iter().find(|r| r.body == "two").unwrap();
+    let two = revisions(&c, &id).unwrap().into_iter().find(|r| revision(&c, &id, r.id).unwrap().body == "two").unwrap();
     let n = restore_revision(&c, &id, two.id, "web", T + 800).unwrap();
     assert_eq!(n.body, "two");
-    assert_eq!(revisions(&c, &id).unwrap()[0].body, "agent");
+    assert_eq!(rev_bodies(&c, &id)[0], "agent");
     // An imported original (HTML) is to look at only.
     let h = keep_revision(&c, &id, Kept { title: "Draft", body: "<p>x</p>", format: "html", by: "import", reason: "import" }, T).unwrap();
     assert!(matches!(restore_revision(&c, &id, h, "web", T + 900), Err(NotebookError::Invalid(_))));
@@ -294,6 +301,7 @@ fn theme_colours_are_cleaned_once_with_a_revision() {
     assert_ne!(after.etag, before.etag);
     assert_eq!(after.modified_at, before.modified_at);
     let rev = revisions(&c, &themed).unwrap().into_iter().find(|r| r.reason == "colours").unwrap();
+    let rev = revision(&c, &themed, rev.id).unwrap();
     assert_eq!(rev.body, body);
     assert!(rev.pinned);
     // A note without theme colours is not touched.
@@ -732,4 +740,92 @@ fn day_notes_are_made_from_the_day_template() {
     assert!(has_label(&c, &a, TEMPLATE).unwrap());
     let (e, _) = day_note_or_create(&c, "2026-12-17", "Journal", "web", T).unwrap();
     assert_eq!(e.body, "");
+}
+
+// ---------------------------------------------------------------------------
+// Review fixes: revisions, the trash with clones, the Trilium import's limits
+// ---------------------------------------------------------------------------
+
+fn save(c: &rusqlite::Connection, id: &str, body: &str, by: &str, snapshot: Option<&'static str>, at: i64) -> NoteRow {
+    let n = get(c, id).unwrap();
+    update(c, id, &NoteChange { body: Some(body.into()), if_match: Some(n.etag), by: by.into(), snapshot, ..Default::default() }, at).unwrap()
+}
+
+/// Snapshots of an empty body (a note with only its title) and copies of
+/// the newest revision only clutter the list (an empty dialog with Restore).
+#[test]
+fn no_revision_of_an_empty_body_or_of_a_copy_of_the_newest() {
+    let c = open_test_db();
+    let id = note(&c, None, "Title only");
+    update(&c, &id, &NoteChange { title: Some("Renamed".into()), if_match: Some(get(&c, &id).unwrap().etag), by: "web".into(), ..Default::default() }, T).unwrap();
+    save(&c, &id, "", "android", None, T + REVISION_INTERVAL + 1);
+    save(&c, &id, "first", "web", None, T + 2 * REVISION_INTERVAL);
+    assert!(revisions(&c, &id).unwrap().is_empty(), "nothing but empty bodies to keep");
+    // A, then B (A kept), back to A at once (no revision), then C later:
+    // what is there (A) is the newest revision already.
+    save(&c, &id, "B", "web", None, T + 3 * REVISION_INTERVAL);
+    save(&c, &id, "first", "web", None, T + 3 * REVISION_INTERVAL + 5);
+    save(&c, &id, "C", "web", None, T + 5 * REVISION_INTERVAL);
+    assert_eq!(rev_bodies(&c, &id), ["first"]);
+    // A restore keeps what is there, as always.
+    let rid = revisions(&c, &id).unwrap()[0].id;
+    restore_revision(&c, &id, rid, "web", T + 5 * REVISION_INTERVAL + 1).unwrap();
+    assert_eq!(rev_bodies(&c, &id), ["C", "first"]);
+}
+
+#[test]
+fn an_agent_writing_often_makes_one_snapshot_and_a_big_cut_makes_one_too() {
+    let c = open_test_db();
+    let id = note(&c, None, "Log");
+    save(&c, &id, "by hand", "web", None, T);
+    // The agent's first write keeps the user's text; its next ones within
+    // the interval do not snapshot each time; another token does.
+    save(&c, &id, "agent 1", "mcp:t1", Some("agent"), T + 10);
+    save(&c, &id, "agent 2", "mcp:t1", Some("agent"), T + 20);
+    save(&c, &id, "agent 3", "mcp:t1", Some("agent"), T + 30);
+    assert_eq!(rev_bodies(&c, &id), ["by hand"]);
+    assert_eq!(revisions(&c, &id).unwrap()[0].reason, "agent");
+    save(&c, &id, "agent 4", "mcp:t2", Some("agent"), T + 40);
+    assert_eq!(rev_bodies(&c, &id), ["agent 3", "by hand"]);
+    // Within the interval, by the same client: a small edit makes none, a
+    // save that takes away much (a paragraph deleted by mistake) does.
+    let long = "word ".repeat(400);
+    save(&c, &id, &long, "web", None, T + 50);
+    save(&c, &id, &format!("{long}more"), "web", None, T + 60);
+    assert_eq!(revisions(&c, &id).unwrap().len(), 3);
+    save(&c, &id, "short", "web", None, T + 70);
+    assert_eq!(rev_bodies(&c, &id)[0], format!("{long}more"));
+    // The list has sizes, not bodies.
+    let list = revisions(&c, &id).unwrap();
+    assert!(list.iter().all(|r| r.body.is_empty()));
+    assert_eq!(list[0].size, long.len() as i64 + 4);
+    assert_eq!(revision(&c, &id, list[0].id).unwrap().size, list[0].size);
+}
+
+#[test]
+fn conflict_revisions_are_kept_once_and_age_out() {
+    let c = open_test_db();
+    let id = note(&c, None, "Shared");
+    save(&c, &id, "now", "web", None, T);
+    let stale = |body: &str, at: i64| match update(&c, &id, &NoteChange { body: Some(body.into()), if_match: Some("old".into()), by: "web".into(), ..Default::default() }, at) {
+        Err(NotebookError::Conflict(rid)) => rid,
+        other => panic!("{other:?}"),
+    };
+    // The same stale save sent again (a retry) is one revision.
+    let a = stale("from an old tab", T + 1);
+    assert_eq!(stale("from an old tab", T + 2), a);
+    assert_ne!(stale("edited in the old tab", T + 3), a);
+    // A month on, they go (a pinned one stays).
+    let old = stale("old one", T + 4);
+    pin_revision(&c, &id, old, true).unwrap();
+    let conflicts = |c: &rusqlite::Connection| revisions(c, &id).unwrap().into_iter().filter(|r| r.reason == "conflict").count();
+    assert_eq!(conflicts(&c), 3);
+    maintain(&c, T + CONFLICT_DAYS * 86_400 + 10).unwrap();
+    assert_eq!(conflicts(&c), 1);
+    // And only the newest ones stay of many.
+    for i in 0..(MAX_CONFLICTS + 5) {
+        stale(&format!("try {i}"), T + 100 + i as i64);
+    }
+    maintain(&c, T + 200).unwrap();
+    assert_eq!(conflicts(&c), MAX_CONFLICTS + 1, "the newest twenty and the pinned one");
 }
