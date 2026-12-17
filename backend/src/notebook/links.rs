@@ -14,94 +14,25 @@ pub enum Target {
     Title(String),
 }
 
-/// Byte ranges of `body` that are code: fenced blocks (``` and ~~~) and
-/// inline code spans. Neither links nor HTML count there.
+/// Byte ranges of `body` that are code: code blocks (fenced with ``` or ~~~,
+/// or indented, also inside quotes and lists) and inline code spans. Neither
+/// links nor HTML count there.
+///
+/// Read by a CommonMark parser rather than by hand, so that what counts as
+/// code here is what the editor and the web app show as code: a range that
+/// is too short corrupts code (its `<` escaped), one that is too long lets
+/// HTML outside code through the sanitiser.
 pub fn code_ranges(body: &str) -> Vec<(usize, usize)> {
-    let mut out = Vec::new();
-    let mut fence: Option<(u8, usize, usize)> = None; // (char, length, start)
-    let mut pos = 0;
-    let mut prose_start = 0;
-    for line in body.split_inclusive('\n') {
-        let start = pos;
-        pos += line.len();
-        let trimmed = line.trim_start_matches(' ');
-        let indent = line.len() - trimmed.len();
-        let run = |c: u8| trimmed.bytes().take_while(|b| *b == c).count();
-        match fence {
-            Some((c, n, from)) => {
-                let r = run(c);
-                if indent < 4 && r >= n && trimmed[r..].trim().is_empty() {
-                    out.push((from, pos));
-                    fence = None;
-                    prose_start = pos;
-                }
-            }
-            None => {
-                if indent < 4 {
-                    for c in *b"`~" {
-                        let r = run(c);
-                        if r >= 3 && !(c == b'`' && trimmed[r..].contains('`')) {
-                            spans(body, prose_start, start, &mut out);
-                            fence = Some((c, r, start));
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-    }
-    match fence {
-        // An unclosed fence runs to the end.
-        Some((_, _, from)) => out.push((from, body.len())),
-        None => spans(body, prose_start, body.len(), &mut out),
-    }
+    use pulldown_cmark::{Event, Options, Parser, Tag};
+    let opts = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
+    let mut out: Vec<(usize, usize)> = Parser::new_ext(body, opts)
+        .into_offset_iter()
+        // A block's start comes with the range of the whole block.
+        .filter(|(event, _)| matches!(event, Event::Start(Tag::CodeBlock(_)) | Event::Code(_)))
+        .map(|(_, range)| (range.start, range.end))
+        .collect();
     out.sort_unstable();
     out
-}
-
-/// Inline code spans in `body[from..to]`: a run of backticks up to the next
-/// run of the same length.
-fn spans(body: &str, from: usize, to: usize, out: &mut Vec<(usize, usize)>) {
-    let b = body.as_bytes();
-    let mut i = from;
-    while i < to {
-        if b[i] == b'\\' {
-            i += 2;
-            continue;
-        }
-        if b[i] != b'`' {
-            i += 1;
-            continue;
-        }
-        let open = i;
-        while i < to && b[i] == b'`' {
-            i += 1;
-        }
-        let n = i - open;
-        let mut j = i;
-        let mut closed = None;
-        while j < to {
-            if b[j] == b'`' {
-                let s = j;
-                while j < to && b[j] == b'`' {
-                    j += 1;
-                }
-                if j - s == n {
-                    closed = Some(j);
-                    break;
-                }
-            } else {
-                j += 1;
-            }
-        }
-        match closed {
-            Some(end) => {
-                out.push((open, end));
-                i = end;
-            }
-            None => i = open + n,
-        }
-    }
 }
 
 /// Whether byte `i` is inside one of `ranges` (sorted).
@@ -194,6 +125,20 @@ mod tests {
         assert!(ids("\\[[Nope]]").is_empty());
         // A fence never closed takes the rest.
         assert!(ids("```\n[[a]]\n").is_empty());
+    }
+
+    #[test]
+    fn code_ranges_find_code_in_quotes_lists_and_indented_blocks() {
+        let r = |body: &str, what: &str| in_ranges(&code_ranges(body), body.find(what).unwrap());
+        assert!(r("> ```\n> <a1>\n> ```\n", "<a1>"), "a fence in a quote");
+        assert!(r("- item\n\n  ```\n  <a2>\n  ```\n", "<a2>"), "a fence in a list");
+        assert!(r("Text\n\n    <a3> indented\n", "<a3>"), "an indented block");
+        assert!(r("1. one\n\n       <a4>\n", "<a4>"), "an indented block in a list");
+        assert!(!r("Text\n    <a5> continues the paragraph\n", "<a5>"));
+        // A span never crosses a blank line: what is between is no code.
+        assert!(!r("`a\n\n<img src=x onerror=alert(1)>\n\n`b", "<img"));
+        // In an HTML block backticks are no code span.
+        assert!(!r("<div>\n`<img src=x>`\n</div>\n", "<img"));
     }
 
     #[test]
