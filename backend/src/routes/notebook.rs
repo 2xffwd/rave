@@ -1434,7 +1434,7 @@ pub async fn delete_attachment(Extension(session): Extension<SessionState>, serv
 // Export and import
 // ---------------------------------------------------------------------------
 
-/// `GET /api/notebook/export?root=<id>`: the subtree (or the whole notebook)
+/// `GET /api/notebook/export?parent=<id>`: the subtree (or the whole notebook)
 /// as a zip of Markdown files (`crate::notebook::export`).
 pub async fn export(Extension(session): Extension<SessionState>, services: AppServices, Query(q): Query<TreeQuery>) -> Result<Response, AppError> {
     let root = parent_param(q.parent.as_deref())?;
