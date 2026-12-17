@@ -5,6 +5,12 @@ a tree of notes at any depth, where every note can have notes below it and one n
 several places at once. It is on unless the administrator turns it off (`NOTES_ENABLED`, see
 [configuration](configuration.md)); the demo has no Notes.
 
+<p align="center">
+  <img src="screenshots/notes-phone.webp" alt="Notes on a phone in the dark theme: the Launch plan note with its tag, the formatting bar, a Mermaid flowchart and a checklist, and the path bar showing the note is in two places" width="22%">
+  &nbsp;
+  <img src="screenshots/notes-desktop.webp" alt="Notes on the desktop in the dark theme: the tree with projects, meeting notes and the journal of day notes, three tabs, and today's day note with a checklist, a Mermaid flowchart and a table; beside it the day notes calendar and the day's agenda" width="73%">
+</p>
+
 ## The Notes view
 
 Open **Notes** in the navigation (on a phone, from the tab bar or *More*). On the left is the
@@ -13,29 +19,34 @@ tree, with *New note* (its ▾ makes a note from a [template](#templates)), *Tod
 the right is the side panel with the calendar of your day notes and the note's details; open or
 close it with the panel button in the note's header (or *Day notes* under the tree). Drag the
 edge of the tree or of the side panel to make it wider or narrower; the widths and whether the
-side panel is open are remembered. On a phone the tree and the calendar are in the ☰ drawer and
-the ＋ button makes a new note.
+side panel is open are remembered. On a narrower screen (below 1100 pixels, such as a tablet or
+an unfolded phone) the side panel opens over the note instead of beside it. On a phone the tree
+and the calendar are in the ☰ drawer and the ＋ button makes a new note.
 
 - **The tree** loads one level at a time as you open branches. Drag a note onto another note to
   put it inside, or to the top or bottom edge of a note to put it before or after it. Each note's
-  menu (⋯, or a right click) has *New note inside*, *New note from template*, *Rename*, *Move
-  to…*, *Also put in…* (a clone), *Prefix…*, *Set icon…* and *Remove icon*, *Use as template*,
-  *Export as Markdown*, *Remove from here* (for a note in several places) and *Delete*. On a phone, where there is no dragging, use *Move to…*.
+  menu (⋯, or a right click) has *Open in new tab* (not on a phone), *New note inside*, *New
+  note from template*, *Rename*, *Move to…*, *Also put in…* (a clone), *Prefix…*, *Set icon…* and
+  *Remove icon*, *Use as template*, *Export as Markdown*, *Remove from here* (for a note in
+  several places) and *Delete*. On a phone, where there is no dragging, use *Move to…*.
 - **A note opens ready to edit.** Its title is at the top of the text (click it to rename; Enter
-  goes on into the text). Opening a note never changes it. The toolbar has the text style (paragraph, headings), bold, italic, underline, text colour,
-  highlight, *Remove colour*, *Remove formatting*, lists and checklists, links, pictures (pasted,
-  dropped or picked, from Files or Immich too, saved as attachments of the note; see
-  [Attachments](#attachments-and-pictures)), *Insert from Files*, tables (add or delete rows and columns,
-  merge and split cells, header rows and cells), and undo and redo; strikethrough, inline code,
-  indent, quotes, code blocks with their language and horizontal rules are beside them on a
-  wide screen and under ⋯ on a narrow one. Typing `/` at the start of a line or after a space
-  opens the **slash menu**: headings 1–3, bullet, numbered and check lists, a quote, a code
-  block, a Mermaid diagram, a table, a horizontal line, *Link to a note* (pick it by title; it
-  goes in as `[[Title]]`) and *Insert image*. Type after the `/` to narrow it, choose with ↑/↓
-  and Enter or the mouse; Escape closes it and leaves the `/`. Mermaid diagrams are drawn in the text; *Edit source*
-  shows their code. In a code block the toolbar has a language dropdown (plain text, Mermaid and
-  common languages; *Other language…* takes any name). When a note starts with a diagram, code
-  block or table, ↑ from its top (or a click above it) adds an empty line above it to write in.
+  goes on into the text). Opening a note never changes it. The toolbar has the text style
+  (paragraph, headings), bold, italic, underline, text colour, highlight, *Remove colour*, *Remove
+  formatting*, lists and checklists, links, pictures (pasted, dropped or picked, from Files or
+  Immich too, saved as attachments of the note; see [Attachments](#attachments-and-pictures)),
+  *Insert from Files*, tables (add or delete rows and columns, merge and split cells, header rows
+  and cells), and undo and redo; strikethrough, inline code, indent, quotes, code blocks with
+  their language and horizontal rules are beside them on a wide screen and under ⋯ on a narrow one
+  (on a phone *Table*, *Remove colour* and *Insert from Files* are under ⋯ too). Typing `/` at the
+  start of a line or after a space opens the **slash menu**: headings 1–3, bullet, numbered and
+  check lists, a quote, a code block, a Mermaid diagram, a table, a horizontal line, *Link to a
+  note* (pick it by title; it goes in as `[[Title]]`) and *Insert image*. Type after the `/` to
+  narrow it, choose with ↑/↓ and Enter or the mouse; Escape closes it and leaves the `/`. Mermaid
+  diagrams are drawn in the text (and drawn again in the new colours when Rave switches between
+  light and dark); *Edit source* shows their code. In a code block the toolbar has a language
+  dropdown (plain text, Mermaid and common languages; *Other language…* takes any name). When a
+  note starts with a diagram, code block or table, ↑ from its top (or a click above it) adds an
+  empty line above it to write in.
 - **Links** open with Ctrl+click (⌘+click on a Mac) or a middle click, or with the *Open* button
   the toolbar shows when the cursor is in a link: a link to another note or a `[[Title]]` opens
   that note (Ctrl+click and a middle click in a new [tab](#tabs), *Open* in the tab shown), a link
@@ -51,14 +62,14 @@ the ＋ button makes a new note.
   revision, and you can *Show the newer version* or *Keep my text as a new note* beside it.
 - **Tags** are added and removed in the header.
 - **The note's ⋯ menu** has *Find in note* (also Ctrl+F), *Attachments* and *Revisions* (in the
-  details), *Export as Markdown*, *Print*, *Hidden from agents*, *Set icon…* (or
+  details), *Export as Markdown*, *Print or save as PDF*, *Hidden from agents*, *Set icon…* (or
   *Change icon…*) and *Remove icon*, *Use as template* (and, for a template, *Template for day
   notes*) and *Delete*.
   Delete puts the note in the trash at once, with *Undo* in the message that follows.
 - **The path bar** at the bottom shows where the note is (Home › … › note; click a part to go
-  there). A note in several places has a *N places* menu to pick another. On the right are when
+  there). A note in several places has a *N paths* menu to pick another. On the right are when
   the note was made and last changed (point at a date for the full date and time; on a narrow
-  window only the change, and on a phone neither), and the tag count and ⓘ open the details.
+  window only the change, and on a phone neither), and the count of tags and attributes and ⓘ open the details.
 - **Details** (ⓘ) shows the note's outline (its headings H1–H4, indented by level, when it has
   any: click one to scroll there; it follows as you type), its places, its attachments (add,
   download, delete), the notes that link here, and its revisions: open one to see it, *Restore*
@@ -116,6 +127,10 @@ among equals; with nothing typed it lists the notes changed last. Each one shows
 where it is, to tell notes of the same title apart. ↑/↓ and **Enter** open the note in the tab
 you are in, **Ctrl+Enter** (⌘+Enter) in a new tab; a click opens it too (Ctrl+click or a middle
 click in a new tab behind). Ctrl+J again or Escape closes it.
+
+<p align="center">
+  <img src="screenshots/notes-jump-desktop.webp" alt="The jump box (Ctrl+J) over a day note: "de" typed, matching notes listed best first with their icons and where they are in the tree" width="100%">
+</p>
 
 ## Notes and the tree
 
