@@ -6023,6 +6023,7 @@
     "deleteAttachment": "Delete {name}",
     "deleteAttachmentMessage": "Delete the attachment {name}? Where the note shows it, it will be missing.",
     "backlinks": "Linked from",
+    "outline": "Outline",
     "noBacklinks": "No notes link here.",
     "revisions": "Revisions",
     "noRevisions": "No revisions yet.",

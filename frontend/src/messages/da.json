@@ -6023,6 +6023,7 @@
     "deleteAttachment": "Slet {name}",
     "deleteAttachmentMessage": "Slet vedhæftningen {name}? Hvor noten viser den, vil den mangle.",
     "backlinks": "Linket fra",
+    "outline": "Disposition",
     "noBacklinks": "Ingen noter linker hertil.",
     "revisions": "Versioner",
     "noRevisions": "Ingen versioner endnu.",

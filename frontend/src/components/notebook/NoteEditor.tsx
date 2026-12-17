@@ -65,9 +65,13 @@ import { NoteIcon, NoteIconPicker, noteKindIcon } from "./NoteIcon";
 import { NoteToolbar } from "./NoteToolbar";
 import { linkTargetAt, MermaidCodeBlock, NoteFind, NoteLinks, OPEN_LINK_EVENT, setFind, type LinkTarget, type OpenLinkDetail } from "./noteEditorExtras";
 import { openNoteProps, type OpenHow } from "./noteOpen";
+import { outlineFromDoc, outlineFromMarkdown, useNoteOutlineStore } from "./noteOutline";
 
 /** How long typing rests before the note is saved. */
 export const SAVE_DELAY_MS = 1000;
+
+/** How long typing rests before the outline in the details panel follows. */
+export const OUTLINE_DELAY_MS = 300;
 
 type Mode = "view" | "formatted" | "markdown";
 
@@ -460,6 +464,49 @@ export function NoteEditor({
     }
   };
 
+  // The outline in the details panel: the headings, a moment after typing rests, and a way to each.
+  const modeRef = useRef(mode);
+  useEffect(() => {
+    modeRef.current = mode;
+  });
+  const goToHeading = useCallback((index: number) => {
+    const ed = editorRef.current;
+    if (modeRef.current === "formatted" && ed && !ed.isDestroyed) {
+      const h = outlineFromDoc(ed.state.doc)[index];
+      if (!h) return;
+      // The cursor at the heading's start, and the heading at the top of the view.
+      ed.chain().focus(undefined, { scrollIntoView: false }).setTextSelection(h.pos + 1).run();
+      (ed.view.nodeDOM(h.pos) as HTMLElement | null)?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    } else if (modeRef.current === "markdown") {
+      const ta = textareaRef.current;
+      const h = ta && outlineFromMarkdown(ta.value)[index];
+      if (!ta || !h) return;
+      const at = ta.value.split("\n").slice(0, h.line).reduce((n, l) => n + l.length + 1, 0);
+      ta.focus();
+      ta.setSelectionRange(at, at);
+      // The text field grows with its text: the pane around it scrolls.
+      const lineHeight = parseFloat(getComputedStyle(ta).lineHeight) || 20;
+      const scroller = ta.closest<HTMLElement>("[data-note-scroller]");
+      if (scroller) {
+        const top = scroller.scrollTop + ta.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+        scroller.scrollTo?.({ top: top + h.line * lineHeight - 8, behavior: "smooth" });
+      }
+    } else {
+      const shown = [...(articleRef.current?.querySelectorAll<HTMLElement>("[data-testid='note-body'] :is(h1, h2, h3, h4)") ?? [])].filter((el) => el.textContent?.trim());
+      shown[index]?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    }
+  }, []);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const ed = editorRef.current;
+      const headings =
+        note.kind === "code" ? [] : mode === "formatted" && ed && !ed.isDestroyed ? outlineFromDoc(ed.state.doc) : outlineFromMarkdown(body);
+      useNoteOutlineStore.getState().set(id, { headings: headings.map(({ level, text }) => ({ level, text })), goTo: goToHeading });
+    }, OUTLINE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [id, body, mode, generation, note.kind, goToHeading]);
+  useEffect(() => () => useNoteOutlineStore.getState().set(id, null), [id]);
+
   const tag = useNoteTag();
   const hide = useSetNoteHidden();
   const setIcon = useSetNoteIcon();
@@ -807,7 +854,7 @@ export function NoteEditor({
             bodyClassName={cn(column, "pb-16")}
           />
         ) : (
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="min-h-0 flex-1 overflow-y-auto" data-note-scroller>
             <div className={cn(column, "flex min-h-full flex-col pb-8")}>
               {titleBlock}
               {mode === "markdown" ? (

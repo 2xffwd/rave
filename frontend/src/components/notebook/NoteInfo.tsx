@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { Download, Eye, History, Link2, Loader2, MapPin, Paperclip, Pin, PinOff, RotateCcw, Trash2, Upload, X } from "lucide-react";
+import { Download, Eye, History, Link2, Loader2, MapPin, Paperclip, Pin, PinOff, RotateCcw, TableOfContents, Trash2, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/Dialog";
 import { confirmDialog } from "@/components/ui/AlertDialog";
@@ -19,8 +19,10 @@ import {
 } from "@/hooks/useNotebook";
 import { attachmentUrl } from "@/lib/notebook";
 import { useTranslations } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 import type { NoteRevisionEntry } from "@/types/generated/NoteRevisionEntry";
 import { NoteBody } from "./NoteBody";
+import { useNoteOutline } from "./noteOutline";
 
 function Section({ icon, title, children, aside, name }: { icon: ReactNode; title: string; children: ReactNode; aside?: ReactNode; name?: string }) {
   return (
@@ -36,8 +38,9 @@ function Section({ icon, title, children, aside, name }: { icon: ReactNode; titl
 }
 
 /**
- * Around the open note: its places, attachments (upload, download, delete),
- * the notes linking to it, and its revisions (look, restore, pin).
+ * Around the open note: its outline (when it has headings), its places,
+ * attachments (upload, download, delete), the notes linking to it, and its
+ * revisions (look, restore, pin).
  */
 export function NoteInfo({
   id,
@@ -67,6 +70,7 @@ export function NoteInfo({
   const pin = usePinRevision();
   const fileInput = useRef<HTMLInputElement>(null);
   const [viewing, setViewing] = useState<NoteRevisionEntry | null>(null);
+  const outline = useNoteOutline(id);
 
   if (!note) return null;
   const reasons: Record<string, string> = {
@@ -88,6 +92,7 @@ export function NoteInfo({
           </Button>
         </div>
       )}
+      {outline && outline.headings.length > 0 && <OutlineSection headings={outline.headings} onGo={outline.goTo} />}
       {note.places.length > 0 && (
         <Section icon={<MapPin className="size-3.5" />} title={t("places", { count: note.places.length })}>
           <ul className="m-0 list-none space-y-1 p-0 text-sm">
@@ -206,6 +211,35 @@ export function NoteInfo({
       </Section>
       {viewing && <RevisionDialog noteId={id} revision={viewing} onOpenNote={onOpenNote} onClose={() => setViewing(null)} />}
     </div>
+  );
+}
+
+/** The note's headings (H1–H4), indented by level; a click scrolls the note to one. */
+function OutlineSection({ headings, onGo }: { headings: { level: number; text: string }[]; onGo: (index: number) => void }) {
+  const t = useTranslations("notes");
+  // Indented from the highest level used (a note of H2s only is not pushed in).
+  const top = Math.min(...headings.map((h) => h.level));
+  return (
+    <Section name="outline" icon={<TableOfContents className="size-3.5" />} title={t("outline")}>
+      <nav aria-label={t("outline")}>
+        <ul className="m-0 list-none space-y-0.5 p-0" data-testid="note-outline">
+          {headings.map((h, i) => (
+            <li key={i} style={{ paddingLeft: `${(h.level - top) * 0.75}rem` }}>
+              <button
+                type="button"
+                className={cn("w-full truncate rounded px-1 py-0.5 text-left text-sm hover:bg-accent", h.level === top && "font-medium")}
+                title={h.text}
+                onClick={() => onGo(i)}
+                data-level={h.level}
+                data-testid="note-outline-item"
+              >
+                {h.text}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </Section>
   );
 }
 

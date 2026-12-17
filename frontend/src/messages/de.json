@@ -6023,6 +6023,7 @@
     "deleteAttachment": "{name} löschen",
     "deleteAttachmentMessage": "Den Anhang {name} löschen? Wo die Notiz ihn zeigt, fehlt er dann.",
     "backlinks": "Verlinkt von",
+    "outline": "Gliederung",
     "noBacklinks": "Keine Notiz verlinkt hierher.",
     "revisions": "Versionen",
     "noRevisions": "Noch keine Versionen.",

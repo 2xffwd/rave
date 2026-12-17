@@ -6023,6 +6023,7 @@
     "deleteAttachment": "Удалить {name}",
     "deleteAttachmentMessage": "Удалить вложение {name}? Там, где заметка его показывает, его не будет.",
     "backlinks": "Ссылаются сюда",
+    "outline": "Структура",
     "noBacklinks": "Ни одна заметка не ссылается сюда.",
     "revisions": "Версии",
     "noRevisions": "Версий пока нет.",

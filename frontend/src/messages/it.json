@@ -6023,6 +6023,7 @@
     "deleteAttachment": "Elimina {name}",
     "deleteAttachmentMessage": "Eliminare l'allegato {name}? Dove la nota lo mostra, mancherà.",
     "backlinks": "Collegata da",
+    "outline": "Struttura",
     "noBacklinks": "Nessuna nota rimanda qui.",
     "revisions": "Versioni",
     "noRevisions": "Ancora nessuna versione.",

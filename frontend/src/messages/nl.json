@@ -6023,6 +6023,7 @@
     "deleteAttachment": "{name} verwijderen",
     "deleteAttachmentMessage": "De bijlage {name} verwijderen? Waar de notitie die toont, ontbreekt ze dan.",
     "backlinks": "Gelinkt vanuit",
+    "outline": "Overzicht",
     "noBacklinks": "Geen notities linken hierheen.",
     "revisions": "Versies",
     "noRevisions": "Nog geen versies.",

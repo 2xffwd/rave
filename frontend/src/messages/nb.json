@@ -6023,6 +6023,7 @@
     "deleteAttachment": "Slett {name}",
     "deleteAttachmentMessage": "Slette vedlegget {name}? Der notatet viser det, vil det mangle.",
     "backlinks": "Lenket fra",
+    "outline": "Disposisjon",
     "noBacklinks": "Ingen notater lenker hit.",
     "revisions": "Versjoner",
     "noRevisions": "Ingen versjoner ennå.",

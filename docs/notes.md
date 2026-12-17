@@ -52,8 +52,10 @@ the ＋ button makes a new note.
   there). A note in several places has a *N places* menu to pick another. On the right are when
   the note was made and last changed (point at a date for the full date and time; on a narrow
   window only the change, and on a phone neither), and the tag count and ⓘ open the details.
-- **Details** (ⓘ) shows the note's places, its attachments (add, download, delete), the notes
-  that link here, and its revisions: open one to see it, *Restore* it, or pin it to keep it.
+- **Details** (ⓘ) shows the note's outline (its headings H1–H4, indented by level, when it has
+  any: click one to scroll there; it follows as you type), its places, its attachments (add,
+  download, delete), the notes that link here, and its revisions: open one to see it, *Restore*
+  it, or pin it to keep it.
 - **Pasting** text copied from a code editor or a dark web page leaves out the editor theme's
   plain text and background colours (greys that are very light or very dark), which would make
   the text unreadable in the other light or dark mode; real colours stay.
