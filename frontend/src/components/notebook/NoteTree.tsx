@@ -1,23 +1,25 @@
 "use client";
 
-import { useState, type DragEvent, type ReactNode } from "react";
+import { useRef, useState, type DragEvent, type ReactNode } from "react";
 import { DropdownMenu } from "radix-ui";
 import {
+  Check,
   ChevronDown,
   ChevronRight,
-  Code2,
   Copy,
   Download,
-  FileText,
+  FilePlus2,
   FolderInput,
+  LayoutTemplate,
   Loader2,
   MoreHorizontal,
   Pencil,
   Plus,
-  Shapes,
+  SmilePlus,
   Tag,
   Trash2,
   Unlink,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
@@ -31,18 +33,22 @@ import {
   useCloneNote,
   useMoveEntry,
   useNoteChildren,
+  useNoteTemplates,
   useRemoveEntry,
+  useSetNoteIcon,
+  useSetNoteTemplate,
   useSetPrefix,
   useTrashNote,
 } from "@/hooks/useNotebook";
 import { apiGet } from "@/lib/api";
 import { errorMessage } from "@/lib/apiErrors";
-import { dropIndex, isUnrenderedType } from "@/lib/notebook";
+import { dropIndex } from "@/lib/notebook";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { NotebookChild } from "@/types/generated/NotebookChild";
 import type { NoteDetail } from "@/types/generated/NoteDetail";
 import { menuItem } from "./NoteEditor";
+import { NoteIcon, NoteIconPicker, noteKindIcon } from "./NoteIcon";
 import { NotePickerDialog } from "./NotePickerDialog";
 import { openNoteProps, type OpenHow } from "./noteOpen";
 
@@ -76,6 +82,7 @@ type Pending =
   | { kind: "prefix"; child: NotebookChild }
   | { kind: "move"; child: NotebookChild }
   | { kind: "clone"; child: NotebookChild }
+  | { kind: "icon"; child: NotebookChild; anchor: HTMLElement | null }
   | null;
 
 /**
@@ -94,8 +101,8 @@ export function NoteTree({
   selectedId: string | null;
   /** Open a note: here, or (Ctrl/⌘+click, middle click) in a new tab. */
   onOpen: (id: string, how?: OpenHow) => void;
-  /** A new note below `parent` (null: at the top). */
-  onNewNote: (parent: string | null) => void;
+  /** A new note below `parent` (null: at the top), from a template when one is given. */
+  onNewNote: (parent: string | null, template?: string) => void;
   /** Rows can be dragged (not on phones: their menu moves them there). */
   draggable?: boolean;
 }) {
@@ -111,6 +118,16 @@ export function NoteTree({
   const remove = useRemoveEntry();
   const trash = useTrashNote();
   const setPrefix = useSetPrefix();
+  const setIcon = useSetNoteIcon();
+  const setTemplate = useSetNoteTemplate();
+  const templates = useNoteTemplates().data ?? [];
+  // The icon picker takes the focus: the closing menu must not give it back to its button.
+  const pickerOpening = useRef(false);
+  const menuCloseFocus = (e: Event) => {
+    if (!pickerOpening.current) return;
+    pickerOpening.current = false;
+    e.preventDefault();
+  };
 
   const isOpen = (c: NotebookChild) => open[c.entry_id] ?? c.expanded;
   const toggle = (c: NotebookChild) => {
@@ -158,12 +175,24 @@ export function NoteTree({
     }
   };
 
-  const rowMenu = (c: NotebookChild): ReactNode => (
+  const rowMenu = (c: NotebookChild, row: HTMLElement | null): ReactNode => (
     <>
       <DropdownMenu.Item className={menuItem} onSelect={() => onNewNote(c.note_id)}>
         <Plus className="size-4" />
         {t("newInside")}
       </DropdownMenu.Item>
+      <DropdownMenu.Sub>
+        <DropdownMenu.SubTrigger className={menuItem} data-testid="note-tree-from-template">
+          <FilePlus2 className="size-4" />
+          <span className="flex-1">{t("newFromTemplate")}</span>
+          <ChevronRight className="size-3.5 text-muted-foreground" />
+        </DropdownMenu.SubTrigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.SubContent sideOffset={4} className="z-50 max-h-80 min-w-48 max-w-72 overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-md">
+            <TemplateItems templates={templates} onPick={(tpl) => onNewNote(c.note_id, tpl)} />
+          </DropdownMenu.SubContent>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Sub>
       <DropdownMenu.Item className={menuItem} onSelect={() => setPending({ kind: "rename", child: c })}>
         <Pencil className="size-4" />
         {t("rename")}
@@ -180,6 +209,31 @@ export function NoteTree({
         <Tag className="size-4" />
         {t("prefix")}
       </DropdownMenu.Item>
+      <DropdownMenu.Item className={menuItem} onSelect={() => {
+          pickerOpening.current = true;
+          setPending({ kind: "icon", child: c, anchor: row });
+        }} data-testid="note-tree-set-icon">
+        <SmilePlus className="size-4" />
+        {t("setIcon")}
+      </DropdownMenu.Item>
+      {c.icon && (
+        <DropdownMenu.Item className={menuItem} onSelect={() => setIcon.mutate({ id: c.note_id, icon: null })} data-testid="note-tree-remove-icon">
+          <X className="size-4" />
+          {t("removeIcon")}
+        </DropdownMenu.Item>
+      )}
+      <DropdownMenu.CheckboxItem
+        className={menuItem}
+        checked={c.template}
+        onCheckedChange={(on) => setTemplate.mutate({ id: c.note_id, template: on === true })}
+        data-testid="note-tree-template"
+      >
+        <LayoutTemplate className="size-4" />
+        <span className="flex-1">{t("useAsTemplate")}</span>
+        <DropdownMenu.ItemIndicator>
+          <Check className="size-4" />
+        </DropdownMenu.ItemIndicator>
+      </DropdownMenu.CheckboxItem>
       <DropdownMenu.Item className={menuItem} onSelect={() => exportNotes(c.note_id, `${c.title}.zip`)}>
         <Download className="size-4" />
         {t("export")}
@@ -198,7 +252,7 @@ export function NoteTree({
     </>
   );
 
-  const ctx: TreeCtx = { selectedId, onOpen, isOpen, toggle, draggable, over, setOver, drop, rowMenu };
+  const ctx: TreeCtx = { selectedId, onOpen, isOpen, toggle, draggable, over, setOver, drop, rowMenu, menuCloseFocus };
 
   return (
     <div role="tree" aria-label={t("tree")} className="py-1 text-sm" data-testid="note-tree">
@@ -221,6 +275,13 @@ export function NoteTree({
           confirmLabel={tc("save")}
           onClose={() => setPending(null)}
           onSubmit={(prefix) => setPrefix.mutate({ entry: pending.child.entry_id, prefix }, { onSuccess: () => setPending(null) })}
+        />
+      )}
+      {pending?.kind === "icon" && (
+        <NoteIconPicker
+          anchor={pending.anchor}
+          onPick={(icon) => setIcon.mutate({ id: pending.child.note_id, icon })}
+          onClose={() => setPending(null)}
         />
       )}
       {(pending?.kind === "move" || pending?.kind === "clone") && (
@@ -249,7 +310,26 @@ interface TreeCtx {
   over: { entry: number; zone: Zone } | null;
   setOver: (o: { entry: number; zone: Zone } | null) => void;
   drop: (e: DragEvent<HTMLElement>, target: NotebookChild, siblings: number[]) => void;
-  rowMenu: (c: NotebookChild) => ReactNode;
+  rowMenu: (c: NotebookChild, row: HTMLElement | null) => ReactNode;
+  menuCloseFocus: (e: Event) => void;
+}
+
+/** The templates to make a note from (a menu's items), or a line saying how to make one. */
+export function TemplateItems({ templates, onPick }: { templates: { id: string; title: string; icon: string | null }[]; onPick: (id: string) => void }) {
+  const t = useTranslations("notes");
+  if (templates.length === 0) {
+    return <p className="max-w-64 px-2 py-1.5 text-xs text-muted-foreground" data-testid="note-templates-none">{t("noTemplates")}</p>;
+  }
+  return (
+    <>
+      {templates.map((tpl) => (
+        <DropdownMenu.Item key={tpl.id} className={menuItem} onSelect={() => onPick(tpl.id)} data-testid="note-template-item">
+          <NoteIcon icon={tpl.icon} className="size-4" />
+          <span className="min-w-0 flex-1 truncate">{tpl.title || t("untitled")}</span>
+        </DropdownMenu.Item>
+      ))}
+    </>
+  );
 }
 
 function TreeLevel({ parent, depth, ctx }: { parent: string | null; depth: number; ctx: TreeCtx }) {
@@ -282,7 +362,7 @@ function TreeRow({ child: c, depth, siblings, ctx }: { child: NotebookChild; dep
   const selected = ctx.selectedId === c.note_id;
   const zone = ctx.over?.entry === c.entry_id ? ctx.over.zone : null;
   const [menuOpen, setMenuOpen] = useState(false);
-  const Icon = isUnrenderedType(c.source_type) ? Shapes : c.kind === "code" ? Code2 : FileText;
+  const [row, setRow] = useState<HTMLDivElement | null>(null);
   return (
     <li role="treeitem" aria-expanded={c.children > 0 ? open : undefined} aria-selected={selected} data-testid="note-tree-item">
       <div
@@ -292,6 +372,7 @@ function TreeRow({ child: c, depth, siblings, ctx }: { child: NotebookChild; dep
           zone === "inside" && "ring-2 ring-primary ring-inset",
         )}
         style={{ paddingLeft: depth * 14 + 4 }}
+        ref={setRow}
         draggable={ctx.draggable}
         onDragStart={(e) => {
           e.dataTransfer.setData(NOTE_DRAG_TYPE, JSON.stringify({ entry: c.entry_id, note: c.note_id }));
@@ -333,11 +414,16 @@ function TreeRow({ child: c, depth, siblings, ctx }: { child: NotebookChild; dep
           aria-current={selected ? "page" : undefined}
           data-testid="note-tree-title"
         >
-          <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <NoteIcon icon={c.icon} fallback={noteKindIcon(c)} className="size-3.5" />
           <span className="min-w-0 truncate">
             {c.prefix && <span className="text-muted-foreground">{c.prefix} – </span>}
             {c.title}
           </span>
+          {c.template && (
+            <span title={t("isTemplate")} className="shrink-0 text-muted-foreground" data-testid="note-tree-template-mark">
+              <LayoutTemplate className="size-3" aria-label={t("isTemplate")} />
+            </span>
+          )}
           {c.places > 1 && (
             <span title={t("inPlaces", { count: c.places })} className="shrink-0 text-muted-foreground">
               <Copy className="size-3" aria-label={t("inPlaces", { count: c.places })} />
@@ -356,8 +442,8 @@ function TreeRow({ child: c, depth, siblings, ctx }: { child: NotebookChild; dep
             </button>
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>
-            <DropdownMenu.Content align="end" sideOffset={4} className="z-50 min-w-48 rounded-md border border-border bg-popover p-1 shadow-md">
-              {ctx.rowMenu(c)}
+            <DropdownMenu.Content align="end" sideOffset={4} onCloseAutoFocus={ctx.menuCloseFocus} className="z-50 min-w-48 rounded-md border border-border bg-popover p-1 shadow-md">
+              {ctx.rowMenu(c, row)}
             </DropdownMenu.Content>
           </DropdownMenu.Portal>
         </DropdownMenu.Root>

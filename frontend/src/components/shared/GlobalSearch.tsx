@@ -409,7 +409,17 @@ function useSections({
         const n = hit.item;
         // A match in the text: the words around it; else where the note is.
         const secondary = n.snippet ? <Highlighted text={n.snippet} ranges={n.snippet_highlights ?? []} /> : n.path || undefined;
-        return { primary: mark(n.title), secondary, aside: formatListDate(new Date(n.modified_at * 1000)) };
+        const primary = n.icon ? (
+          <>
+            <span className="mr-1" aria-hidden>
+              {n.icon}
+            </span>
+            {mark(n.title)}
+          </>
+        ) : (
+          mark(n.title)
+        );
+        return { primary, secondary, aside: formatListDate(new Date(n.modified_at * 1000)) };
       }
       case "contacts": {
         const c = hit.item;

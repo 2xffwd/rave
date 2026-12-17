@@ -14,6 +14,7 @@ import type { NotebookEntryResponse } from "@/types/generated/NotebookEntryRespo
 import type { NotebookImportListResponse } from "@/types/generated/NotebookImportListResponse";
 import type { NotebookImportView } from "@/types/generated/NotebookImportView";
 import type { NotebookRemoveResponse } from "@/types/generated/NotebookRemoveResponse";
+import type { NotebookTemplate } from "@/types/generated/NotebookTemplate";
 import type { NotebookTitle } from "@/types/generated/NotebookTitle";
 import type { NotebookTrashEntry } from "@/types/generated/NotebookTrashEntry";
 import type { NotebookTreeResponse } from "@/types/generated/NotebookTreeResponse";
@@ -89,6 +90,16 @@ export async function findWikiLinkNote(name: string): Promise<string | null> {
   if ("id" in target && titles.some((n) => n.id === target.id)) return target.id;
   const lower = name.toLocaleLowerCase();
   return titles.find((n) => n.title.toLocaleLowerCase() === lower)?.id ?? null;
+}
+
+/** The notes marked "Use as template", by title (New note from template). */
+export function useNoteTemplates(enabled = true) {
+  return useQuery({
+    queryKey: [...NB, "templates"],
+    queryFn: () => apiGet<NotebookTemplate[]>("/notebook/templates"),
+    enabled,
+    staleTime: 30_000,
+  });
 }
 
 export function useNoteSearch(query: string, enabled = true) {
@@ -181,6 +192,23 @@ export function saveNote(id: string, patch: PatchNoteBody, etag: string): Promis
 export function useSetNoteHidden() {
   return useChange(({ id, hidden }: { id: string; hidden: boolean }) =>
     apiPatch<NoteDetail>(`/notebook/notes/${encodeURIComponent(id)}`, { hidden }),
+  );
+}
+
+/** A note's emoji icon set, or removed (`null`); no etag needed. */
+export function useSetNoteIcon() {
+  return useChange(({ id, icon }: { id: string; icon: string | null }) =>
+    apiPatch<NoteDetail>(`/notebook/notes/${encodeURIComponent(id)}`, { icon }),
+  );
+}
+
+/** "Use as template" and "Template for day notes" on or off. */
+export function useSetNoteTemplate() {
+  return useChange(({ id, template, day }: { id: string; template?: boolean; day?: boolean }) =>
+    apiPatch<NoteDetail>(`/notebook/notes/${encodeURIComponent(id)}`, {
+      ...(template !== undefined ? { template } : {}),
+      ...(day !== undefined ? { day_template: day } : {}),
+    }),
   );
 }
 

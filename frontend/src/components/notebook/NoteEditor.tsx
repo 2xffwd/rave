@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   AlertTriangle,
+  CalendarCheck,
   Check,
   ChevronDown,
   ChevronRight,
@@ -16,6 +17,7 @@ import {
   History,
   Home,
   Info,
+  LayoutTemplate,
   Loader2,
   MoreHorizontal,
   MoveHorizontal,
@@ -26,6 +28,7 @@ import {
   Printer,
   Search,
   Shapes,
+  SmilePlus,
   Tags,
   Trash2,
   X,
@@ -46,6 +49,8 @@ import {
   useNoteTag,
   useRestoreNote,
   useSetNoteHidden,
+  useSetNoteIcon,
+  useSetNoteTemplate,
   useTrashNote,
 } from "@/hooks/useNotebook";
 import { apiGet } from "@/lib/api";
@@ -58,6 +63,7 @@ import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/useUiStore";
 import type { NoteDetail } from "@/types/generated/NoteDetail";
 import { NoteBody } from "./NoteBody";
+import { NoteIcon, NoteIconPicker, noteKindIcon } from "./NoteIcon";
 import { NoteToolbar } from "./NoteToolbar";
 import { linkTargetAt, MermaidCodeBlock, NoteFind, NoteLinks, OPEN_LINK_EVENT, setFind, type LinkTarget, type OpenLinkDetail } from "./noteEditorExtras";
 import { openNoteProps, type OpenHow } from "./noteOpen";
@@ -460,6 +466,13 @@ export function NoteEditor({
 
   const tag = useNoteTag();
   const hide = useSetNoteHidden();
+  const setIcon = useSetNoteIcon();
+  const setTemplate = useSetNoteTemplate();
+  // The icon picker, open beside the title's icon (or the header's ⋯ when the note has none).
+  const [iconPicker, setIconPicker] = useState<HTMLElement | null>(null);
+  const iconButton = useRef<HTMLButtonElement>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const pickerOpening = useRef(false);
   const trash = useTrashNote();
   const restore = useRestoreNote();
   const tCommon = useTranslations("common");
@@ -531,11 +544,25 @@ export function NoteEditor({
 
   // The title alone at the top of the text; its dates are in the path bar.
   const titleBlock = (
-    <div className="px-4 pt-3 pb-1" data-testid="note-title-block">
+    <div className="flex items-center gap-2 px-4 pt-3 pb-1" data-testid="note-title-block">
+      {note.icon && (
+        <button
+          ref={iconButton}
+          type="button"
+          className="shrink-0 rounded-md p-0.5 text-2xl leading-none hover:bg-accent disabled:hover:bg-transparent"
+          aria-label={t("changeIcon")}
+          title={t("changeIcon")}
+          disabled={note.trashed_at !== null}
+          onClick={(e) => setIconPicker(e.currentTarget)}
+          data-testid="note-title-icon"
+        >
+          {note.icon}
+        </button>
+      )}
       <input
         ref={titleRef}
         aria-label={t("noteTitle")}
-        className="w-full bg-transparent text-2xl font-semibold outline-none placeholder:text-muted-foreground/60"
+        className="min-w-0 flex-1 bg-transparent text-2xl font-semibold outline-none placeholder:text-muted-foreground/60"
         value={title}
         placeholder={t("untitled")}
         maxLength={500}
@@ -622,12 +649,22 @@ export function NoteEditor({
         )}
         <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild>
-            <Button size="icon-sm" variant="ghost" aria-label={t("more")} title={t("more")} data-testid="note-more">
+            <Button ref={moreButton} size="icon-sm" variant="ghost" aria-label={t("more")} title={t("more")} data-testid="note-more">
               <MoreHorizontal className="size-4" />
             </Button>
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>
-            <DropdownMenu.Content align="end" sideOffset={4} className="z-50 min-w-56 rounded-md border border-border bg-popover p-1 shadow-md">
+            <DropdownMenu.Content
+              align="end"
+              sideOffset={4}
+              className="z-50 min-w-56 rounded-md border border-border bg-popover p-1 shadow-md"
+              onCloseAutoFocus={(e) => {
+                // The icon picker takes the focus, not the ⋯ button.
+                if (!pickerOpening.current) return;
+                pickerOpening.current = false;
+                e.preventDefault();
+              }}
+            >
               <DropdownMenu.Item className={menuItem} onSelect={openFind} data-testid="note-find-open">
                 <Search className="size-4" />
                 <span className="flex-1">{t("findInNote")}</span>
@@ -664,6 +701,55 @@ export function NoteEditor({
                   <Check className="size-4" />
                 </DropdownMenu.ItemIndicator>
               </DropdownMenu.CheckboxItem>
+              {note.trashed_at === null && (
+                <>
+                  <DropdownMenu.Separator className="my-1 h-px bg-border" />
+                  <DropdownMenu.Item
+                    className={menuItem}
+                    onSelect={() => {
+                      pickerOpening.current = true;
+                      setIconPicker(iconButton.current ?? moreButton.current);
+                    }}
+                    data-testid="note-set-icon"
+                  >
+                    <SmilePlus className="size-4" />
+                    {note.icon ? t("changeIcon") : t("setIcon")}
+                  </DropdownMenu.Item>
+                  {note.icon && (
+                    <DropdownMenu.Item className={menuItem} onSelect={() => setIcon.mutate({ id, icon: null })} data-testid="note-remove-icon">
+                      <X className="size-4" />
+                      {t("removeIcon")}
+                    </DropdownMenu.Item>
+                  )}
+                  <DropdownMenu.CheckboxItem
+                    className={menuItem}
+                    checked={note.template}
+                    onCheckedChange={(on) => setTemplate.mutate({ id, template: on === true })}
+                    data-testid="note-template"
+                  >
+                    <LayoutTemplate className="size-4" />
+                    <span className="flex-1">{t("useAsTemplate")}</span>
+                    <DropdownMenu.ItemIndicator>
+                      <Check className="size-4" />
+                    </DropdownMenu.ItemIndicator>
+                  </DropdownMenu.CheckboxItem>
+                  {note.template && (
+                    <DropdownMenu.CheckboxItem
+                      className={menuItem}
+                      checked={note.day_template}
+                      onCheckedChange={(on) => setTemplate.mutate({ id, day: on === true })}
+                      title={t("dayTemplateHint")}
+                      data-testid="note-day-template"
+                    >
+                      <CalendarCheck className="size-4" />
+                      <span className="flex-1">{t("dayTemplate")}</span>
+                      <DropdownMenu.ItemIndicator>
+                        <Check className="size-4" />
+                      </DropdownMenu.ItemIndicator>
+                    </DropdownMenu.CheckboxItem>
+                  )}
+                </>
+              )}
               {note.trashed_at === null && (
                 <>
                   <DropdownMenu.Separator className="my-1 h-px bg-border" />
@@ -771,7 +857,7 @@ export function NoteEditor({
                   {...openNoteProps((how) => onOpenNote(c.note_id, how))}
                   data-testid="note-child"
                 >
-                  <NotebookText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                  <NoteIcon icon={c.icon} fallback={NotebookText} className="size-3.5" />
                   <span className="truncate">{c.prefix ? `${c.prefix} ${c.title}` : c.title}</span>
                 </button>
               </li>
@@ -787,14 +873,16 @@ export function NoteEditor({
           {path.map((c) => (
             <span key={c.id} className="flex min-w-0 items-center gap-0.5">
               <ChevronRight className="size-3 shrink-0" aria-hidden />
-              <button type="button" className="truncate rounded px-1 hover:bg-accent hover:text-foreground" onClick={() => onOpenNote(c.id)} data-testid="note-path-crumb">
-                {c.title}
+              <button type="button" className="flex min-w-0 items-center gap-1 rounded px-1 hover:bg-accent hover:text-foreground" onClick={() => onOpenNote(c.id)} data-testid="note-path-crumb">
+                {c.icon && <NoteIcon icon={c.icon} className="size-3.5" />}
+                <span className="truncate">{c.title}</span>
               </button>
             </span>
           ))}
           <ChevronRight className="size-3 shrink-0" aria-hidden />
-          <span className="truncate px-1 font-medium text-foreground" aria-current="page">
-            {title.trim() || note.title}
+          <span className="flex min-w-0 items-center gap-1 px-1 font-medium text-foreground" aria-current="page">
+            <NoteIcon icon={note.icon} fallback={noteKindIcon(note)} className="size-3.5" />
+            <span className="truncate">{title.trim() || note.title}</span>
           </span>
         </nav>
         {note.places.length > 1 && (
@@ -836,6 +924,7 @@ export function NoteEditor({
           <Info className="size-4" />
         </Button>
       </footer>
+      {iconPicker && <NoteIconPicker anchor={iconPicker} onPick={(icon) => setIcon.mutate({ id, icon })} onClose={() => setIconPicker(null)} />}
     </article>
   );
 }

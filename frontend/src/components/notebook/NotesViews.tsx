@@ -1,7 +1,7 @@
 "use client";
 
 import { toast } from "sonner";
-import { FileText, Loader2, RotateCcw, Trash2 } from "lucide-react";
+import { Code2, FileText, Loader2, RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { confirmDialog } from "@/components/ui/AlertDialog";
 import { Highlighted } from "@/components/mail/Highlighted";
@@ -9,6 +9,7 @@ import { FileTags, fileDate } from "@/components/files/parts";
 import { useEmptyNotebookTrash, useNoteSearch, useNotebookTrash, useRestoreNote } from "@/hooks/useNotebook";
 import { errorMessage } from "@/lib/apiErrors";
 import { useTranslations } from "@/lib/i18n";
+import { NoteIcon } from "./NoteIcon";
 import { openNoteProps, type OpenHow } from "./noteOpen";
 
 /** What a search finds: titles, the words around the match, where each note is. */
@@ -35,7 +36,7 @@ export function NoteSearchResults({ query, onOpen }: { query: string; onOpen: (i
             <li key={n.id} className="border-b border-border">
               <button type="button" className="flex w-full flex-col gap-0.5 px-4 py-2 text-left hover:bg-accent" {...openNoteProps((how) => onOpen(n.id, how))} data-testid="note-search-hit">
                 <span className="flex items-center gap-2 text-sm font-medium">
-                  <FileText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                  <NoteIcon icon={n.icon} fallback={n.kind === "code" ? Code2 : FileText} className="size-3.5" />
                   <span className="min-w-0 flex-1 truncate">{n.title}</span>
                   <span className="shrink-0 text-xs font-normal text-muted-foreground">{fileDate(n.modified_at)}</span>
                 </span>

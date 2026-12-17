@@ -2,11 +2,10 @@
 
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { ContextMenu } from "radix-ui";
-import { ChevronLeft, ChevronRight, Code2, FileText, Pin, PinOff, Plus, RotateCcw, Shapes, SquarePlus, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pin, PinOff, Plus, RotateCcw, SquarePlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useNote } from "@/hooks/useNotebook";
 import { ApiRequestError } from "@/lib/apiErrors";
-import { isUnrenderedType } from "@/lib/notebook";
 import type { NoteTab } from "@/lib/noteTabs";
 import { useTranslations } from "@/lib/i18n";
 import { formatBinding, isMacPlatform } from "@/lib/shortcuts/engine";
@@ -15,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/useUiStore";
 import { useNoteTabsStore } from "@/stores/useNoteTabsStore";
 import { menuItem } from "./NoteEditor";
+import { NoteIcon, noteKindIcon } from "./NoteIcon";
 
 const TAB_DRAG_TYPE = "application/x-rave-note-tab";
 
@@ -177,7 +177,6 @@ function TabItem({
   const t = useTranslations("notes.tabs");
   const { data: note } = useNote(tab.noteId);
   const title = tab.noteId === null ? t("newTabTitle") : (note?.title ?? "…");
-  const Icon = tab.pinned ? Pin : !note ? FileText : isUnrenderedType(note.source_type) ? Shapes : note.kind === "code" ? Code2 : FileText;
   const close = () => actions.run((s) => s.close(tab.key));
 
   const onKey = (e: KeyboardEvent) => {
@@ -226,7 +225,8 @@ function TabItem({
           data-testid="note-tab"
         >
           {dropAt && <span className={cn("pointer-events-none absolute inset-y-1 w-0.5 bg-primary", dropAt === "before" ? "-left-0.5" : "-right-0.5")} aria-hidden />}
-          <Icon className={cn("size-3.5 shrink-0", !tab.pinned && "text-muted-foreground")} aria-hidden />
+          {/* A pinned tab shows its pin; any other its note's emoji, or the icon of its kind. */}
+          {tab.pinned ? <Pin className="size-3.5 shrink-0" aria-hidden /> : <NoteIcon icon={note?.icon} fallback={noteKindIcon(note)} className="size-3.5" />}
           <span className="min-w-0 flex-1 truncate" data-testid="note-tab-title">
             {title}
           </span>

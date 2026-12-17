@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { DropdownMenu } from "radix-ui";
 import { toast } from "sonner";
-import { CalendarCheck, CalendarDays, Loader2, NotebookPen, Plus, Search, Trash2, X } from "lucide-react";
+import { CalendarCheck, CalendarDays, ChevronDown, Loader2, NotebookPen, Plus, Search, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/Sheet";
 import { AddFab } from "@/components/shared/AddFab";
@@ -11,7 +12,7 @@ import { ResizeHandle } from "@/components/shared/ResizeHandle";
 import { TabDrawer } from "@/components/shared/TabDrawer";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useWindowPlace } from "@/hooks/useDocumentTitle";
-import { invalidateNotebook, noteKey, openDayNote, useCreateNote, useNote, useNotebookTrash } from "@/hooks/useNotebook";
+import { invalidateNotebook, noteKey, openDayNote, useCreateNote, useNote, useNotebookTrash, useNoteTemplates } from "@/hooks/useNotebook";
 import { errorMessage } from "@/lib/apiErrors";
 import { useViewActions } from "@/lib/crossView";
 import { isoDate } from "@/lib/notebook";
@@ -27,7 +28,7 @@ import { NotePane } from "./NoteEditor";
 import { NoteInfo } from "./NoteInfo";
 import type { OpenHow } from "./noteOpen";
 import { NoteTabStrip, NoteTabWatcher, type NoteTabActions } from "./NoteTabs";
-import { NoteTree } from "./NoteTree";
+import { NoteTree, TemplateItems } from "./NoteTree";
 import { NotebookTrashView, NoteSearchResults } from "./NotesViews";
 
 /** A pane's width: at least `min`, at most a share of the window (as in Files and Tasks). */
@@ -203,9 +204,11 @@ export function NotesPanel() {
         : null;
 
   const create = useCreateNote();
-  const newNote = (parent: string | null) =>
+  const templates = useNoteTemplates().data ?? [];
+  /** A new note below `parent`: empty, or a copy of a template (titled after it). */
+  const newNote = (parent: string | null, template?: string) =>
     create.mutate(
-      { parent_id: parent ?? undefined, title: t("untitled") },
+      template ? { parent_id: parent ?? undefined, title: "", template_id: template } : { parent_id: parent ?? undefined, title: t("untitled") },
       {
         onSuccess: (n) => {
           qc.setQueryData(noteKey(n.id), n);
@@ -270,18 +273,42 @@ export function NotesPanel() {
           {/* A narrow sidebar shows the two buttons as icons (the label stays in the tooltip),
               and a label that still does not fit is cut, so neither button runs past the edge. */}
           <div className="@container flex gap-1">
-            <Button size="sm" variant="outline" className="min-w-0 flex-1" title={t("newNote")} onClick={() => then(newHere)} disabled={create.isPending} data-testid="notes-new">
-              <Plus className="size-4 shrink-0" />
-              <span className="hidden truncate @[14rem]:inline">{t("newNote")}</span>
-            </Button>
-            <Button size="sm" variant="outline" className="min-w-0 flex-1" title={t("today")} onClick={() => then(() => void today())} disabled={opening} data-testid="notes-today">
+            {/* New note, with a split part for New note from template. */}
+            <div className="flex min-w-0 flex-1">
+              <Button size="sm" variant="outline" className="min-w-0 flex-1 rounded-r-none" title={t("newNote")} onClick={() => then(newHere)} disabled={create.isPending} data-testid="notes-new">
+                <Plus className="size-4 shrink-0" />
+                <span className="hidden truncate @[14rem]:inline">{t("newNote")}</span>
+              </Button>
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger asChild>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="-ml-px shrink-0 rounded-l-none px-1.5"
+                    aria-label={t("newFromTemplate")}
+                    title={t("newFromTemplate")}
+                    disabled={create.isPending}
+                    data-testid="notes-new-template"
+                  >
+                    <ChevronDown className="size-3.5" />
+                  </Button>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content align="start" sideOffset={4} className="z-50 max-h-80 min-w-48 max-w-72 overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-md">
+                    <DropdownMenu.Label className="px-2 py-1 text-xs font-medium text-muted-foreground">{t("newFromTemplate")}</DropdownMenu.Label>
+                    <TemplateItems templates={templates} onPick={(tpl) => then(() => newNote(null, tpl))} />
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+            </div>
+            <Button size="sm" variant="outline" className="min-w-0 shrink-0" title={t("today")} onClick={() => then(() => void today())} disabled={opening} data-testid="notes-today">
               {opening ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <CalendarCheck className="size-4 shrink-0" />}
               <span className="hidden truncate @[14rem]:inline">{t("today")}</span>
             </Button>
           </div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-1">
-          <NoteTree selectedId={openId} onOpen={(id, how) => then(() => open(id, how))} onNewNote={(p) => then(() => newNote(p))} draggable={!isMobile} />
+          <NoteTree selectedId={openId} onOpen={(id, how) => then(() => open(id, how))} onNewNote={(p, tpl) => then(() => newNote(p, tpl))} draggable={!isMobile} />
           {/* The trash as a place below the notes, like Mail's Trash folder. */}
           <button
             type="button"
