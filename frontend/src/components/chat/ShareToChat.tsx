@@ -2,25 +2,30 @@
 
 import { useState } from "react";
 import { Dialog } from "@/components/ui/Dialog";
-import { Mail, MessageCircle, Search } from "lucide-react";
+import { Mail, MessageCircle, NotebookPen, Search } from "lucide-react";
 import { toast } from "sonner";
 import { useChatRooms } from "@/hooks/useChat";
+import { errorMessage } from "@/lib/apiErrors";
+import { saveShareAsNote, showNote } from "@/lib/notesCapture";
 import { filterRooms, roomTitle } from "@/lib/chat";
 import { checkChatFile } from "@/lib/chatMedia";
 import { formatFileSize } from "@/lib/i18n/format";
 import { useTranslations } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 import { useChatShareStore } from "@/stores/useChatShareStore";
 import { useUiStore } from "@/stores/useUiStore";
 import type { ChatRoom } from "@/types/chat";
 import { NetworkBadge, RoomAvatar } from "./RoomList";
 
 /**
- * Something was shared to Rave and chat is on: a new mail, or a chat (the
- * most recent first, with a search). The chosen chat opens with the text and
- * files in its composer, to be checked and sent.
+ * Something was shared to Rave and chat or Notes is on: a new mail, a chat
+ * (the most recent first, with a search), or a note in the Notes Inbox. The
+ * chosen chat opens with the text and files in its composer, to be checked
+ * and sent; a note is saved at once (a toast opens it).
  */
 export function ShareToChat() {
   const t = useTranslations("chat");
+  const tn = useTranslations("notes.capture");
   const choice = useChatShareStore((s) => s.choice);
   const dismiss = useChatShareStore((s) => s.dismiss);
   const sendTo = useChatShareStore((s) => s.sendTo);
@@ -40,6 +45,16 @@ export function ShareToChat() {
     const go = choice.toMail;
     close();
     go();
+  };
+
+  const toNotes = () => {
+    if (!choice.note) return;
+    const share = { ...choice.note, files: choice.files };
+    close();
+    saveShareAsNote(share).then(
+      (note) => toast.success(tn("shareSaved"), { action: { label: tn("open"), onClick: () => showNote(note.id) } }),
+      (err) => toast.error(errorMessage(err)),
+    );
   };
 
   const pick = (room: ChatRoom) => {
@@ -67,13 +82,23 @@ export function ShareToChat() {
   return (
     <Dialog
       title={step === "rooms" ? t("shareChooseChat") : t("shareTitle")}
-      description={step === "rooms" ? (choice.text ? choice.text.slice(0, 120) : choice.files.map((f) => f.name).join(", ")) : t("shareDescription")}
+      description={
+        step === "rooms"
+          ? choice.text
+            ? choice.text.slice(0, 120)
+            : choice.files.map((f) => f.name).join(", ")
+          : choice.note
+            ? choice.chat
+              ? tn("shareDescriptionAll")
+              : tn("shareDescriptionNotes")
+            : t("shareDescription")
+      }
       onClose={close}
       testId="share-to-chat"
       bodyClassName="flex flex-col"
     >
       {step === "choose" ? (
-        <div className="grid grid-cols-2 gap-2">
+        <div className={cn("grid gap-2", choice.chat && choice.note ? "grid-cols-3" : "grid-cols-2")}>
           <button
             type="button"
             onClick={toMail}
@@ -83,15 +108,28 @@ export function ShareToChat() {
             <Mail className="size-6" aria-hidden />
             {t("shareNewMail")}
           </button>
-          <button
-            type="button"
-            onClick={() => setStep("rooms")}
-            data-testid="share-in-chat"
-            className="flex flex-col items-center gap-2 rounded-lg border border-border p-4 text-sm font-medium hover:bg-accent"
-          >
-            <MessageCircle className="size-6" aria-hidden />
-            {t("shareInChat")}
-          </button>
+          {choice.chat && (
+            <button
+              type="button"
+              onClick={() => setStep("rooms")}
+              data-testid="share-in-chat"
+              className="flex flex-col items-center gap-2 rounded-lg border border-border p-4 text-sm font-medium hover:bg-accent"
+            >
+              <MessageCircle className="size-6" aria-hidden />
+              {t("shareInChat")}
+            </button>
+          )}
+          {choice.note && (
+            <button
+              type="button"
+              onClick={toNotes}
+              data-testid="share-to-notes"
+              className="flex flex-col items-center gap-2 rounded-lg border border-border p-4 text-center text-sm font-medium hover:bg-accent"
+            >
+              <NotebookPen className="size-6" aria-hidden />
+              {tn("shareToNotes")}
+            </button>
+          )}
         </div>
       ) : (
         <>

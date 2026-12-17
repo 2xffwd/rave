@@ -6188,7 +6188,13 @@
       "date": "Dato",
       "openEmail": "Åpne e-posten",
       "noSubject": "(uten emne)",
-      "mailGone": "E-posten finnes ikke lenger"
+      "mailGone": "E-posten finnes ikke lenger",
+      "shareToNotes": "Lagre i Notater",
+      "shareSaved": "Lagret i Notater",
+      "shared": "Delt",
+      "fileFailed": "{name} kunne ikke lagres: {error}",
+      "shareDescriptionAll": "Send den i en ny e-post eller i en chat, eller lagre den i Notater.",
+      "shareDescriptionNotes": "Send den i en ny e-post, eller lagre den i Notater."
     }
   }
 }

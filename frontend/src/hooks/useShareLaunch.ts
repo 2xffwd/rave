@@ -75,8 +75,9 @@ function openShared(content: SharedContent): void {
 /**
  * Opened from Android's share sheet (manifest share_target, received by the
  * service worker): start a new message with the shared title as subject, the
- * text and link as body and the files as attachments; with chat on, the
- * person first chooses between a new mail and a chat (lib/chatShare). The share waits in
+ * text and link as body and the files as attachments; with chat or Notes
+ * on, the person first chooses between a new mail, a chat and a note
+ * (lib/chatShare). The share waits in
  * session storage (stashed by the auth layout too) until the session is
  * confirmed, and its stored files are deleted once used.
  */
@@ -121,7 +122,11 @@ export function useShareLaunch() {
               }
             };
             // The files are read already: the stored share can go either way.
-            await offerShare({ text: chatShareText(shared.title, shared.text, shared.url), files: shared.files }, () => void toMail());
+            await offerShare({ text: chatShareText(shared.title, shared.text, shared.url), files: shared.files }, () => void toMail(), {
+              title: shared.title,
+              text: shared.text,
+              url: shared.url,
+            });
           } finally {
             if (share.kind === "stored") await discardShare(share.id);
           }

@@ -6188,7 +6188,13 @@
       "date": "Dato",
       "openEmail": "Åbn mailen",
       "noSubject": "(intet emne)",
-      "mailGone": "Mailen findes ikke længere"
+      "mailGone": "Mailen findes ikke længere",
+      "shareToNotes": "Gem i Noter",
+      "shareSaved": "Gemt i Noter",
+      "shared": "Delt",
+      "fileFailed": "{name} kunne ikke gemmes: {error}",
+      "shareDescriptionAll": "Send den i en ny mail eller i en chat, eller gem den i Noter.",
+      "shareDescriptionNotes": "Send den i en ny mail, eller gem den i Noter."
     }
   }
 }

@@ -6188,7 +6188,13 @@
       "date": "Date",
       "openEmail": "Open the email",
       "noSubject": "(no subject)",
-      "mailGone": "The email is no longer there"
+      "mailGone": "The email is no longer there",
+      "shareToNotes": "Save to Notes",
+      "shareSaved": "Saved in Notes",
+      "shared": "Shared",
+      "fileFailed": "{name} could not be kept: {error}",
+      "shareDescriptionAll": "Send it in a new mail or in a chat, or keep it in Notes.",
+      "shareDescriptionNotes": "Send it in a new mail, or keep it in Notes."
     }
   }
 }

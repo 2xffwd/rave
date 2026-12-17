@@ -6188,7 +6188,13 @@
       "date": "Päivämäärä",
       "openEmail": "Avaa sähköposti",
       "noSubject": "(ei aihetta)",
-      "mailGone": "Sähköpostia ei enää ole"
+      "mailGone": "Sähköpostia ei enää ole",
+      "shareToNotes": "Tallenna Muistiinpanoihin",
+      "shareSaved": "Tallennettu Muistiinpanoihin",
+      "shared": "Jaettu",
+      "fileFailed": "Tiedostoa {name} ei voitu tallentaa: {error}",
+      "shareDescriptionAll": "Lähetä se uudessa sähköpostissa tai chatissa, tai tallenna se Muistiinpanoihin.",
+      "shareDescriptionNotes": "Lähetä se uudessa sähköpostissa, tai tallenna se Muistiinpanoihin."
     }
   }
 }

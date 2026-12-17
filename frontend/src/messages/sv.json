@@ -6188,7 +6188,13 @@
       "date": "Datum",
       "openEmail": "Öppna mejlet",
       "noSubject": "(inget ämne)",
-      "mailGone": "Mejlet finns inte längre"
+      "mailGone": "Mejlet finns inte längre",
+      "shareToNotes": "Spara i Anteckningar",
+      "shareSaved": "Sparat i Anteckningar",
+      "shared": "Delat",
+      "fileFailed": "{name} kunde inte sparas: {error}",
+      "shareDescriptionAll": "Skicka i ett nytt mejl eller i en chatt, eller spara i Anteckningar.",
+      "shareDescriptionNotes": "Skicka i ett nytt mejl, eller spara i Anteckningar."
     }
   }
 }

@@ -6188,7 +6188,13 @@
       "date": "Date",
       "openEmail": "Ouvrir l’e-mail",
       "noSubject": "(sans objet)",
-      "mailGone": "L’e-mail n’existe plus"
+      "mailGone": "L’e-mail n’existe plus",
+      "shareToNotes": "Enregistrer dans Notes",
+      "shareSaved": "Enregistré dans Notes",
+      "shared": "Partagé",
+      "fileFailed": "{name} n’a pas pu être conservé : {error}",
+      "shareDescriptionAll": "L’envoyer dans un nouvel e-mail ou dans une discussion, ou le garder dans Notes.",
+      "shareDescriptionNotes": "L’envoyer dans un nouvel e-mail, ou le garder dans Notes."
     }
   }
 }

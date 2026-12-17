@@ -6188,7 +6188,13 @@
       "date": "Fecha",
       "openEmail": "Abrir el correo",
       "noSubject": "(sin asunto)",
-      "mailGone": "El correo ya no existe"
+      "mailGone": "El correo ya no existe",
+      "shareToNotes": "Guardar en Notas",
+      "shareSaved": "Guardado en Notas",
+      "shared": "Compartido",
+      "fileFailed": "No se pudo guardar {name}: {error}",
+      "shareDescriptionAll": "Envíalo en un correo nuevo o en un chat, o guárdalo en Notas.",
+      "shareDescriptionNotes": "Envíalo en un correo nuevo, o guárdalo en Notas."
     }
   }
 }

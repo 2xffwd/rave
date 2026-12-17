@@ -6188,7 +6188,13 @@
       "date": "Data",
       "openEmail": "Apri l’email",
       "noSubject": "(nessun oggetto)",
-      "mailGone": "L’email non c’è più"
+      "mailGone": "L’email non c’è più",
+      "shareToNotes": "Salva in Note",
+      "shareSaved": "Salvato in Note",
+      "shared": "Condiviso",
+      "fileFailed": "Impossibile conservare {name}: {error}",
+      "shareDescriptionAll": "Invialo in una nuova email o in una chat, oppure conservalo in Note.",
+      "shareDescriptionNotes": "Invialo in una nuova email, oppure conservalo in Note."
     }
   }
 }

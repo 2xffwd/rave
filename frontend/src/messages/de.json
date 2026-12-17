@@ -6188,7 +6188,13 @@
       "date": "Datum",
       "openEmail": "E-Mail öffnen",
       "noSubject": "(kein Betreff)",
-      "mailGone": "Die E-Mail ist nicht mehr vorhanden"
+      "mailGone": "Die E-Mail ist nicht mehr vorhanden",
+      "shareToNotes": "In Notizen speichern",
+      "shareSaved": "In Notizen gespeichert",
+      "shared": "Geteilt",
+      "fileFailed": "{name} konnte nicht gespeichert werden: {error}",
+      "shareDescriptionAll": "In einer neuen E-Mail oder in einem Chat senden oder in Notizen behalten.",
+      "shareDescriptionNotes": "In einer neuen E-Mail senden oder in Notizen behalten."
     }
   }
 }

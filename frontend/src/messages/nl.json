@@ -6188,7 +6188,13 @@
       "date": "Datum",
       "openEmail": "De e-mail openen",
       "noSubject": "(geen onderwerp)",
-      "mailGone": "De e-mail bestaat niet meer"
+      "mailGone": "De e-mail bestaat niet meer",
+      "shareToNotes": "Opslaan in Notities",
+      "shareSaved": "Opgeslagen in Notities",
+      "shared": "Gedeeld",
+      "fileFailed": "{name} kon niet worden bewaard: {error}",
+      "shareDescriptionAll": "Verstuur het in een nieuwe e-mail of in een chat, of bewaar het in Notities.",
+      "shareDescriptionNotes": "Verstuur het in een nieuwe e-mail, of bewaar het in Notities."
     }
   }
 }
