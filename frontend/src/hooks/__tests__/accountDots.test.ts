@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dotSourceOf, mailSourceAccounts, mixesAccounts, type MailSourcesState } from "../useMailSources";
+import { dotSourceOf, mailSourceAccounts, mixesAccounts, sourcesByAddress, type MailSourcesState } from "../useMailSources";
 
 const accounts = [
   { id: 1, name: "Gmail", username: "anna@gmail.com", auth: "google", host: "imap.gmail.com", colour: "auto" },
@@ -9,7 +9,14 @@ const accounts = [
 const state = (dots = true): MailSourcesState => ({
   shown: false,
   accounts: mailSourceAccounts(accounts, "auto"),
-  dots: dots ? { mailbox: { label: "anna@here.example", colour: "green" }, deliverFolders: new Set(["Work"]) } : null,
+  dots: dots
+    ? {
+        mailbox: { label: "anna@here.example", colour: "green" },
+        deliverFolders: new Set(["Work"]),
+        sentFolder: "Sent",
+        byAddress: sourcesByAddress(accounts, "anna@here.example"),
+      }
+    : null,
 });
 
 const msg = (fetched_from: string | null, folder_name = "INBOX") => ({ fetched_from, folder_name });
@@ -43,5 +50,16 @@ describe("account dots on message rows", () => {
     const s = state(false);
     expect(mixesAccounts([msg("Gmail"), msg(null)], s)).toBe(false);
     expect(dotSourceOf(msg("Gmail"), s)).toBeNull();
+  });
+
+  it("in the sent folder a row's dot is the account of its From address", () => {
+    const s = state();
+    const sent = (from_address: string) => ({ fetched_from: null, folder_name: "Sent", from_address });
+    expect(dotSourceOf(sent("anna@gmail.com"), s)).toBe("Gmail");
+    expect(dotSourceOf(sent("Anna@Work.Example"), s)).toBe("Work");
+    expect(dotSourceOf(sent("anna@here.example"), s)).toBe("direct");
+    expect(dotSourceOf(sent("someone@else.example"), s), "an address no account has").toBeNull();
+    expect(mixesAccounts([sent("anna@gmail.com"), sent("anna@here.example")], s)).toBe(true);
+    expect(mixesAccounts([sent("anna@gmail.com"), sent("anna@gmail.com")], s)).toBe(false);
   });
 });

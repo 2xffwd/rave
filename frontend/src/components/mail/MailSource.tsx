@@ -42,7 +42,7 @@ function SourceIcon({ fetchedFrom }: { fetchedFrom: string }) {
  * of its own; the account in its tooltip and accessible name. The row is
  * `relative`. Nothing when the account's dot is off or the account unknown.
  */
-export function AccountDot({ message }: { message: { fetched_from?: string | null; folder_name: string } }) {
+export function AccountDot({ message }: { message: { fetched_from?: string | null; folder_name: string; from_address?: string | null } }) {
   const t = useTranslations("mailList");
   const dot = useAccountDot(message);
   if (!dot) return null;

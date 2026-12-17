@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useDisplayPreferences } from "@/hooks/useDisplayPreferences";
 import { useFetchAccounts, type FetchAccount } from "@/hooks/useFetchAccounts";
+import { useFolders } from "@/hooks/useFolders";
 import { useServerCapability } from "@/hooks/usePgp";
 import { fetchedFromValue } from "@/lib/replyIdentity";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -35,6 +36,13 @@ export interface MailboxSource {
 export interface AccountDotsState {
   mailbox: MailboxSource;
   deliverFolders: ReadonlySet<string>;
+  /**
+   * The sent folder, whose mail has no account it came through: there a
+   * row's dot is that of the account its From address is (lower case), the
+   * mailbox's own address being `MAILBOX_SOURCE`.
+   */
+  sentFolder?: string | null;
+  byAddress?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -109,6 +117,17 @@ export function mailSourceAccounts(accounts: readonly SourceFields[], mailboxCol
   return map;
 }
 
+/** Each account's address (lower case) by the value `fetched_from` holds for it, and the mailbox's own. */
+export function sourcesByAddress(accounts: readonly Pick<FetchAccount, "name" | "username">[], mailbox: string): Map<string, string> {
+  const map = new Map<string, string>();
+  if (mailbox) map.set(mailbox.toLowerCase(), MAILBOX_SOURCE);
+  for (const a of accounts) {
+    const address = a.username.toLowerCase();
+    if (address.includes("@") && !map.has(address)) map.set(address, fetchedFromValue(a.name));
+  }
+  return map;
+}
+
 /** The folders other than the inbox that accounts deliver into. */
 function deliverFolders(accounts: readonly Pick<FetchAccount, "deliver_folder">[]): Set<string> {
   return new Set(accounts.flatMap((a) => (a.deliver_folder && a.deliver_folder.toUpperCase() !== "INBOX" ? [a.deliver_folder] : [])));
@@ -133,6 +152,8 @@ export function useMailSourceSettings(): void {
   const { data } = useFetchAccounts({ enabled: wanted, poll: false });
   const accounts = wanted ? data?.accounts : undefined;
   const mailbox = useAuthStore((s) => s.activeAccount()?.email) ?? "";
+  const { data: folders } = useFolders();
+  const sentFolder = folders?.folders.find((f) => f.attributes.some((a) => a.toLowerCase() === "\\sent"))?.name ?? "Sent";
   useEffect(() => {
     if (!wanted) {
       setMailSources(EMPTY);
@@ -142,10 +163,15 @@ export function useMailSourceSettings(): void {
     const withMail = list.some((a) => !a.own_mailbox);
     const dots: AccountDotsState | null =
       dotsOn && withMail
-        ? { mailbox: { label: mailbox, colour: accountColours(list, mailboxColour).mailbox }, deliverFolders: deliverFolders(list) }
+        ? {
+            mailbox: { label: mailbox, colour: accountColours(list, mailboxColour).mailbox },
+            deliverFolders: deliverFolders(list),
+            sentFolder,
+            byAddress: sourcesByAddress(list.filter((a) => !a.own_mailbox), mailbox),
+          }
         : null;
     setMailSources({ shown, accounts: mailSourceAccounts(list, mailboxColour), dots });
-  }, [wanted, shown, dotsOn, accounts, mailboxColour, mailbox]);
+  }, [wanted, shown, dotsOn, accounts, mailboxColour, mailbox, sentFolder]);
 }
 
 /** The shared state, for a list deciding whether it mixes accounts. */
@@ -158,14 +184,22 @@ function knowsAccounts(folder: string, dots: AccountDotsState): boolean {
   return folder.toUpperCase() === "INBOX" || dots.deliverFolders.has(folder);
 }
 
+/** The fields of a message its dot is decided by. */
+type DotMessage = { fetched_from?: string | null; folder_name: string; from_address?: string | null };
+
 /**
  * The account a message's dot is for: a connected account (by the value
  * `fetched_from` holds), the mailbox's own mail (`MAILBOX_SOURCE`) where Rave
- * knows the accounts of a folder's mail, else null (no dot).
+ * knows the accounts of a folder's mail, in the sent folder the account of
+ * its From address; else null (no dot).
  */
-export function dotSourceOf(m: { fetched_from?: string | null; folder_name: string }, state: MailSourcesState): string | null {
+export function dotSourceOf(m: DotMessage, state: MailSourcesState): string | null {
   const dots = state.dots;
   if (!dots) return null;
+  if (dots.sentFolder && m.folder_name === dots.sentFolder) {
+    const key = m.from_address ? dots.byAddress?.get(m.from_address.toLowerCase()) : undefined;
+    return key && (key === MAILBOX_SOURCE || state.accounts.has(key)) ? key : null;
+  }
   if (m.fetched_from) return state.accounts.has(m.fetched_from) ? m.fetched_from : null;
   return knowsAccounts(m.folder_name, dots) ? MAILBOX_SOURCE : null;
 }
@@ -175,7 +209,7 @@ export function dotSourceOf(m: { fetched_from?: string | null; folder_name: stri
  * something: the merged inbox with mail of two accounts loaded, not an
  * account's own entry, a folder of one account or a mailbox without any.
  */
-export function mixesAccounts(messages: readonly { fetched_from?: string | null; folder_name: string }[], state: MailSourcesState): boolean {
+export function mixesAccounts(messages: readonly DotMessage[], state: MailSourcesState): boolean {
   if (!state.dots) return false;
   let first: string | null = null;
   for (const m of messages) {
@@ -188,7 +222,7 @@ export function mixesAccounts(messages: readonly { fetched_from?: string | null;
 }
 
 /** A row's dot: its colour and whose mail it is (null: none). */
-export function useAccountDot(message: { fetched_from?: string | null; folder_name: string }): { colour: AccountColour; label: string } | null {
+export function useAccountDot(message: DotMessage): { colour: AccountColour; label: string } | null {
   const current = useSyncExternalStore(subscribe, read, read);
   const key = dotSourceOf(message, current);
   if (key === null || !current.dots) return null;
