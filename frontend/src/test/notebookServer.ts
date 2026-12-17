@@ -25,6 +25,8 @@ export function child(p: Partial<NotebookChild> & { entry_id: number; note_id: s
     hidden: false,
     modified_at: 1765000000,
     tags: [],
+    icon: null,
+    template: false,
     ...p,
   };
 }
@@ -49,6 +51,9 @@ export function detail(p: Partial<NoteDetail> & { id: string; title: string }): 
     attachments: [],
     backlinks: 0,
     day: null,
+    icon: null,
+    template: false,
+    day_template: false,
     sanitized: false,
     ...p,
   };

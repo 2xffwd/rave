@@ -907,6 +907,293 @@ pub fn add_attribute(conn: &Connection, id: &str, a: &Attribute, position: i64) 
 }
 
 // ---------------------------------------------------------------------------
+// Icons and templates (labels in `note_attributes`)
+// ---------------------------------------------------------------------------
+
+/// The label holding a note's emoji icon.
+pub const ICON: &str = "iconEmoji";
+/// Trilium's label for a note's icon (a boxicons class, `bx bx-folder`).
+pub const ICON_CLASS: &str = "iconClass";
+/// Trilium's label marking a template (New note from template).
+pub const TEMPLATE: &str = "template";
+/// The template new day notes are made from (one note at most).
+pub const DAY_TEMPLATE: &str = "dayTemplate";
+/// Most notes one copy of a template makes (itself and what is below it).
+pub const MAX_TEMPLATE_NOTES: usize = 500;
+
+/// Labels a copy from a template does not take: what makes the template
+/// one, and the journal's.
+const NOT_COPIED: &[&str] = &[TEMPLATE, DAY_TEMPLATE, "dateNote", "monthNote", "yearNote", "calendarRoot", "workspace"];
+
+/// An icon as stored: an emoji (a short sequence of characters, not plain
+/// ASCII text), no spaces or control characters.
+pub fn clean_icon(icon: &str) -> R<String> {
+    let icon = icon.trim();
+    if icon.is_empty() || icon.len() > 32 || icon.is_ascii() || icon.chars().any(|c| c.is_control() || c.is_whitespace() || matches!(c, '<' | '>' | '&' | '"')) {
+        return Err(NotebookError::Invalid("An icon is one emoji"));
+    }
+    Ok(icon.to_string())
+}
+
+/// Some of Trilium's boxicons as emoji (`bx bx-folder` → 📁); others show
+/// the default icon.
+pub fn boxicon_emoji(class: &str) -> Option<&'static str> {
+    let name = class.split_whitespace().find_map(|w| w.strip_prefix("bx-").or_else(|| w.strip_prefix("bxs-")).or_else(|| w.strip_prefix("bxl-")))?;
+    Some(match name {
+        "folder" => "📁",
+        "folder-open" => "📂",
+        "book" | "book-open" | "book-bookmark" => "📖",
+        "calendar" | "calendar-event" | "calendar-check" => "📅",
+        "star" => "⭐",
+        "heart" => "❤️",
+        "home" | "home-alt" | "home-heart" => "🏠",
+        "bulb" => "💡",
+        "code" | "code-alt" | "code-block" | "terminal" => "💻",
+        "check-square" | "checkbox-checked" | "task" => "✅",
+        "music" => "🎵",
+        "camera" => "📷",
+        "image" | "image-alt" | "photo-album" => "🖼️",
+        "user" | "user-circle" => "👤",
+        "group" => "👥",
+        "cog" => "⚙️",
+        "wrench" => "🔧",
+        "cart" | "cart-alt" => "🛒",
+        "map" | "map-alt" => "🗺️",
+        "world" | "globe" => "🌍",
+        "link" | "link-alt" => "🔗",
+        "lock" | "lock-alt" => "🔒",
+        "bookmark" => "🔖",
+        "pin" => "📌",
+        "envelope" => "✉️",
+        "phone" => "📞",
+        "dollar" | "dollar-circle" | "wallet" => "💰",
+        "car" => "🚗",
+        "plane" => "✈️",
+        "restaurant" | "dish" | "bowl-hot" => "🍽️",
+        "archive" | "box" => "📦",
+        "trash" => "🗑️",
+        "flag" => "🚩",
+        "pencil" | "edit" => "✏️",
+        "search" => "🔍",
+        "chart" | "bar-chart-alt-2" | "line-chart" => "📊",
+        _ => return None,
+    })
+}
+
+/// A note's icon from its attributes: its emoji, else its Trilium icon
+/// when it has an emoji like it.
+pub fn icon_of(attrs: &[Attribute]) -> Option<String> {
+    let label = |name: &str| attrs.iter().find(|a| a.kind == "label" && a.name == name).map(|a| a.value.as_str());
+    label(ICON).filter(|v| !v.is_empty()).map(str::to_string).or_else(|| label(ICON_CLASS).and_then(boxicon_emoji).map(str::to_string))
+}
+
+/// The icons of these notes (those that have one).
+pub fn icons_of(conn: &Connection, ids: &[String]) -> R<HashMap<String, String>> {
+    let mut out = HashMap::new();
+    let mut stmt = conn.prepare("SELECT kind, name, value FROM note_attributes WHERE note_id = ?1 AND name IN (?2, ?3) ORDER BY position, id")?;
+    for id in ids {
+        if out.contains_key(id) {
+            continue;
+        }
+        let attrs = stmt.query_map(params![id, ICON, ICON_CLASS], |r| Ok(Attribute { kind: r.get(0)?, name: r.get(1)?, value: r.get(2)? }))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        if let Some(icon) = icon_of(&attrs) {
+            out.insert(id.clone(), icon);
+        }
+    }
+    Ok(out)
+}
+
+/// Whether the note has this label.
+pub fn has_label(conn: &Connection, id: &str, name: &str) -> R<bool> {
+    Ok(conn.query_row("SELECT EXISTS (SELECT 1 FROM note_attributes WHERE note_id = ?1 AND kind = 'label' AND name = ?2)", params![id, name], |r| r.get(0))?)
+}
+
+/// Put a label on a note with this value, or take it off (`None`); a label
+/// of that name there already is replaced.
+pub fn set_label(conn: &Connection, id: &str, name: &str, value: Option<&str>) -> R<()> {
+    tx(conn, |c| {
+        get_live(c, id)?;
+        c.execute("DELETE FROM note_attributes WHERE note_id = ?1 AND kind = 'label' AND name = ?2", params![id, name])?;
+        if let Some(v) = value {
+            let position: i64 = c.query_row("SELECT COALESCE(MAX(position) + 1, 0) FROM note_attributes WHERE note_id = ?1", [id], |r| r.get(0))?;
+            add_attribute(c, id, &Attribute { kind: "label".into(), name: name.into(), value: v.into() }, position)?;
+        }
+        Ok(())
+    })
+}
+
+/// A note's icon set (an emoji) or removed (`None`: its Trilium icon goes too).
+pub fn set_icon(conn: &Connection, id: &str, icon: Option<&str>) -> R<()> {
+    let icon = icon.map(clean_icon).transpose()?;
+    tx(conn, |c| {
+        set_label(c, id, ICON, icon.as_deref())?;
+        if icon.is_none() {
+            set_label(c, id, ICON_CLASS, None)?;
+        }
+        Ok(())
+    })
+}
+
+/// Mark a note as a template or not. `day`: the template of new day notes
+/// (only one note is; marking it makes it a template too).
+pub fn set_template(conn: &Connection, id: &str, template: Option<bool>, day: Option<bool>) -> R<()> {
+    tx(conn, |c| {
+        get_live(c, id)?;
+        if let Some(on) = template {
+            set_label(c, id, TEMPLATE, on.then_some(""))?;
+            if !on {
+                set_label(c, id, DAY_TEMPLATE, None)?;
+            }
+        }
+        if let Some(on) = day {
+            if on {
+                c.execute("DELETE FROM note_attributes WHERE kind = 'label' AND name = ?1 AND note_id != ?2", params![DAY_TEMPLATE, id])?;
+                if !has_label(c, id, TEMPLATE)? {
+                    set_label(c, id, TEMPLATE, Some(""))?;
+                }
+            }
+            set_label(c, id, DAY_TEMPLATE, on.then_some(""))?;
+        }
+        Ok(())
+    })
+}
+
+/// The live templates, by title, each with whether it is the day notes' one.
+pub fn templates(conn: &Connection) -> R<Vec<(NoteRow, bool)>> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {NOTE_COLS_LIST}, EXISTS (SELECT 1 FROM note_attributes d WHERE d.note_id = n.id AND d.kind = 'label' AND d.name = ?2)
+         FROM notes n WHERE n.trashed_at IS NULL
+           AND EXISTS (SELECT 1 FROM note_attributes a WHERE a.note_id = n.id AND a.kind = 'label' AND a.name = ?1)
+         ORDER BY n.title COLLATE NOCASE, n.id"
+    ))?;
+    let rows = stmt.query_map(params![TEMPLATE, DAY_TEMPLATE], |r| Ok((note_row(r)?, r.get(16)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
+/// The template new day notes are made from, when one is marked.
+pub fn day_template(conn: &Connection) -> R<Option<String>> {
+    Ok(conn
+        .query_row(
+            "SELECT n.id FROM note_attributes a JOIN notes n ON n.id = a.note_id WHERE a.kind = 'label' AND a.name = ?1 AND n.trashed_at IS NULL ORDER BY a.id LIMIT 1",
+            [DAY_TEMPLATE],
+            |r| r.get(0),
+        )
+        .optional()?)
+}
+
+/// Where a copy goes: below `parent` (the top: `None`) at `index` (the end:
+/// `None`), with this prefix there.
+#[derive(Clone, Copy)]
+struct CopyPlace<'a> {
+    parent: Option<&'a str>,
+    index: Option<usize>,
+    prefix: Option<&'a str>,
+}
+
+/// One note copied from a template's note: text, kind, icon and other
+/// labels, tags and attachments (sharing their blobs).
+fn copy_one(c: &Connection, src: &NoteRow, at: CopyPlace, title: String, by: &str, now: i64) -> R<NoteRow> {
+    let n = create(
+        c,
+        &NewNote {
+            parent: at.parent.map(str::to_string),
+            index: at.index,
+            title,
+            body: src.body.clone(),
+            kind: Some(src.kind.clone()),
+            lang: src.lang.clone(),
+            by: by.to_string(),
+            source_type: Some(src.source_type.clone()),
+            ..Default::default()
+        },
+        now,
+    )?;
+    if let Some(p) = at.prefix.map(str::trim).filter(|p| !p.is_empty()) {
+        c.execute("UPDATE note_tree SET prefix = ?2 WHERE note_id = ?1", params![n.id, p])?;
+    }
+    let mut position = 0;
+    for a in attributes(c, &src.id)? {
+        if a.kind == "label" && NOT_COPIED.contains(&a.name.as_str()) {
+            continue;
+        }
+        add_attribute(c, &n.id, &a, position)?;
+        position += 1;
+    }
+    c.execute("INSERT OR IGNORE INTO note_tags (note_id, tag_id) SELECT ?2, tag_id FROM note_tags WHERE note_id = ?1", params![src.id, n.id])?;
+    let mut body = n.body.clone();
+    for a in attachments_of(c, &src.id)? {
+        let copy = add_attachment(c, NewAttachment { note: &n.id, id: None, name: &a.name, mime: &a.mime, sha256: &a.sha256, size: a.size as u64, by }, None, now)?;
+        body = replace_attachment(&body, &a.id, &copy.id);
+    }
+    if body != n.body {
+        c.execute("UPDATE notes SET body = ?2 WHERE id = ?1", params![n.id, body])?;
+    }
+    get(c, &n.id)
+}
+
+/// `attachment:<from>` in a body as `attachment:<to>` (not where `from` is
+/// only the start of a longer id).
+fn replace_attachment(body: &str, from: &str, to: &str) -> String {
+    let needle = format!("attachment:{from}");
+    let mut out = String::with_capacity(body.len());
+    let mut rest = body;
+    while let Some(i) = rest.find(&needle) {
+        let end = i + needle.len();
+        let whole = !rest[end..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+        out.push_str(&rest[..i]);
+        if whole {
+            out.push_str("attachment:");
+            out.push_str(to);
+        } else {
+            out.push_str(&needle);
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// A new note made from a template, as Trilium does: its text, icon, tags,
+/// labels and attachments, and a copy of every note below it (a note met
+/// twice below it, a clone, is cloned in the copy too). `title`: none or
+/// empty takes the template's.
+pub fn create_from_template(conn: &Connection, template: &str, parent: Option<&str>, index: Option<usize>, title: Option<&str>, by: &str, now: i64) -> R<NoteRow> {
+    tx(conn, |c| {
+        let tpl = get_live(c, template)?;
+        let title = title.map(str::trim).filter(|t| !t.is_empty()).map_or_else(|| tpl.title.clone(), str::to_string);
+        let root = copy_one(c, &tpl, CopyPlace { parent, index, prefix: None }, title, by, now)?;
+        // Template note → its copy; the copies (a new note may sit below the template itself).
+        let mut copied: HashMap<String, String> = HashMap::from([(tpl.id.clone(), root.id.clone())]);
+        let mut made: HashSet<String> = HashSet::from([root.id.clone()]);
+        // Level by level, so a clone is first copied where the template shows it first.
+        let mut queue = std::collections::VecDeque::from([(tpl.id.clone(), root.id.clone())]);
+        while let Some((from, to)) = queue.pop_front() {
+            for k in children(c, Some(&from))? {
+                if made.contains(&k.note.id) {
+                    continue;
+                }
+                if let Some(existing) = copied.get(&k.note.id) {
+                    match clone_to(c, existing, Some(&to), None, k.entry.prefix.as_deref()) {
+                        Ok(_) | Err(NotebookError::Exists | NotebookError::Cycle) => {}
+                        Err(e) => return Err(e),
+                    }
+                    continue;
+                }
+                if copied.len() >= MAX_TEMPLATE_NOTES {
+                    return Err(NotebookError::Invalid("The template has too many notes below it"));
+                }
+                let src = get(c, &k.note.id)?;
+                let n = copy_one(c, &src, CopyPlace { parent: Some(&to), index: None, prefix: k.entry.prefix.as_deref() }, src.title.clone(), by, now)?;
+                copied.insert(src.id.clone(), n.id.clone());
+                made.insert(n.id.clone());
+                queue.push_back((src.id, n.id));
+            }
+        }
+        get(c, &root.id)
+    })
+}
+
+// ---------------------------------------------------------------------------
 // Attachments
 // ---------------------------------------------------------------------------
 
@@ -1050,7 +1337,8 @@ pub fn day_titles(d: chrono::NaiveDate) -> (String, String, String) {
 }
 
 /// The day note of `date`, made (with its year and month notes under the
-/// journal's top note) when there is none. `body`: a new day note's text.
+/// journal's top note) when there is none; from the day template when a
+/// note is marked as that ([`DAY_TEMPLATE`]).
 pub fn day_note_or_create(conn: &Connection, date: &str, journal_title: &str, by: &str, now: i64) -> R<(NoteRow, bool)> {
     let d = parse_date(date)?;
     tx(conn, |c| {
@@ -1080,7 +1368,11 @@ pub fn day_note_or_create(conn: &Connection, date: &str, journal_title: &str, by
             }
         };
         let index = date_position(c, &month, date)?;
-        let n = create(c, &NewNote { parent: Some(month), index, title: dt, by: by.to_string(), ..Default::default() }, now)?;
+        // A day template marked: the new day note is made from it.
+        let n = match day_template(c)? {
+            Some(tpl) => create_from_template(c, &tpl, Some(&month), index, Some(&dt), by, now)?,
+            None => create(c, &NewNote { parent: Some(month), index, title: dt, by: by.to_string(), ..Default::default() }, now)?,
+        };
         map_date(c, date, &n.id)?;
         Ok((n, true))
     })

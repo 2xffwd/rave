@@ -1276,6 +1276,7 @@ pub fn create_router(svc: AppServices) -> Router {
     let notebook_routes = Router::new()
         .route("/notebook/tree", get(notebook::tree))
         .route("/notebook/titles", get(notebook::titles))
+        .route("/notebook/templates", get(notebook::templates))
         .route("/notebook/search", get(notebook::search))
         .route("/notebook/notes", post(notebook::create))
         .route("/notebook/notes/{id}", get(notebook::get).patch(notebook::patch).delete(notebook::delete))

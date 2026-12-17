@@ -16,4 +16,10 @@ kind?: string, lang?: string,
 /**
  * Tag ids.
  */
-tags?: Array<string>, };
+tags?: Array<string>, 
+/**
+ * Made from this template: its text, icon, tags and the notes below it
+ * (`body`, `kind` and `lang` are not used then; an empty title takes
+ * the template's).
+ */
+template_id?: string, };

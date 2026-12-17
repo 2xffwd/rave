@@ -8,7 +8,7 @@ export type NoteSummary = { id: string, title: string, kind: string, modified_at
 /**
  * Its first place's path (`Projects / Garden`), empty at the top.
  */
-path: string, tags: Array<MessageTag>, 
+path: string, tags: Array<MessageTag>, icon: string | null, 
 /**
  * In search results: plain text around the match.
  */

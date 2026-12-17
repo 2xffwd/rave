@@ -11,4 +11,16 @@ lang?: string | null,
 /**
  * Hidden from agents (and everything below it).
  */
-hidden?: boolean, };
+hidden?: boolean, 
+/**
+ * Its emoji icon; `null` removes it (Trilium's icon too). No If-Match needed.
+ */
+icon?: string | null, 
+/**
+ * "Use as template" on or off.
+ */
+template?: boolean, 
+/**
+ * The template of new day notes (one note at most; on makes it a template).
+ */
+day_template?: boolean, };

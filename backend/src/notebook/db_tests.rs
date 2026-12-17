@@ -620,3 +620,116 @@ fn mermaid_and_code_survive_import_save_and_export_verbatim() {
     assert!(read(&mut zip, "Diagrams/Embedded!.md").contains(&block));
     assert!(read(&mut zip, "Diagrams/Script.md").contains(&format!("```python\n{}```\n", python)));
 }
+
+#[test]
+fn icons_are_emoji_labels_and_trilium_icons_show_as_emoji() {
+    let c = open_test_db();
+    let a = note(&c, None, "Garden");
+    let b = note(&c, None, "Imported");
+    let d = note(&c, None, "Plain");
+    set_icon(&c, &a, Some(" 🌱 ")).unwrap();
+    assert_eq!(attributes(&c, &a).unwrap(), [Attribute { kind: "label".into(), name: ICON.into(), value: "🌱".into() }]);
+    // Set again: replaced, not added.
+    set_icon(&c, &a, Some("🌻")).unwrap();
+    assert_eq!(attributes(&c, &a).unwrap().len(), 1);
+    // Family and flag sequences are one icon; text is not.
+    for ok in ["👨‍👩‍👧", "🇸🇪", "1️⃣", "❤️"] {
+        assert_eq!(clean_icon(ok).as_deref(), Ok(ok));
+    }
+    for bad in ["", "ab", "<b>", "🌱 🌻", &"🌱".repeat(9)] {
+        assert!(clean_icon(bad).is_err(), "{bad}");
+    }
+    // Trilium's iconClass: a known boxicon is an emoji, an unknown one none.
+    add_attribute(&c, &b, &Attribute { kind: "label".into(), name: ICON_CLASS.into(), value: "bx bx-folder".into() }, 0).unwrap();
+    add_attribute(&c, &d, &Attribute { kind: "label".into(), name: ICON_CLASS.into(), value: "bx bx-unheard-of".into() }, 0).unwrap();
+    let icons = icons_of(&c, &[a.clone(), b.clone(), d.clone()]).unwrap();
+    assert_eq!((icons.get(&a).map(String::as_str), icons.get(&b).map(String::as_str), icons.get(&d)), (Some("🌻"), Some("📁"), None));
+    assert_eq!(boxicon_emoji("bx bxs-star"), Some("⭐"));
+    // An emoji wins over the Trilium icon; removing the icon takes both.
+    set_icon(&c, &b, Some("📚")).unwrap();
+    assert_eq!(icons_of(&c, std::slice::from_ref(&b)).unwrap()[&b], "📚");
+    set_icon(&c, &b, None).unwrap();
+    assert!(icons_of(&c, std::slice::from_ref(&b)).unwrap().is_empty());
+    assert!(attributes(&c, &b).unwrap().is_empty());
+    // Not on a note in the trash.
+    trash(&c, &d, T).unwrap();
+    assert_eq!(set_icon(&c, &d, Some("🌱")), Err(NotebookError::Trashed));
+}
+
+#[test]
+fn a_note_from_a_template_copies_text_icon_tags_and_what_is_below() {
+    let c = open_test_db();
+    crate::db::tags::create_tag(&c, "t1", "Work", "#fff").unwrap();
+    let tpl = create(&c, &NewNote { title: "Meeting".into(), body: "## Agenda\n\n![x](attachment:PIC)\n".into(), by: "web".into(), ..Default::default() }, T).unwrap().id;
+    add_attachment(&c, NewAttachment { note: &tpl, id: Some("PIC"), name: "x.png", mime: "image/png", sha256: &"ab".repeat(32), size: 10, by: "web" }, None, T).unwrap();
+    set_icon(&c, &tpl, Some("📋")).unwrap();
+    set_tag(&c, &tpl, "t1", true).unwrap();
+    add_attribute(&c, &tpl, &Attribute { kind: "label".into(), name: "status".into(), value: "open".into() }, 5).unwrap();
+    set_template(&c, &tpl, Some(true), None).unwrap();
+    let notes = note(&c, Some(&tpl), "Notes");
+    let actions = note(&c, Some(&tpl), "Actions");
+    let deep = note(&c, Some(&notes), "Deep");
+    // A note twice below the template (a clone) is a clone in the copy.
+    clone_to(&c, &deep, Some(&actions), None, None).unwrap();
+    assert_eq!(templates(&c).unwrap().iter().map(|(n, day)| (n.title.as_str(), *day)).collect::<Vec<_>>(), [("Meeting", false)]);
+
+    let work = note(&c, None, "Work");
+    let n = create_from_template(&c, &tpl, Some(&work), None, None, "web", T).unwrap();
+    assert_eq!(n.title, "Meeting", "titled after the template");
+    let attrs = attributes(&c, &n.id).unwrap();
+    assert_eq!(icon_of(&attrs).as_deref(), Some("📋"));
+    assert!(attrs.iter().any(|a| a.name == "status") && !attrs.iter().any(|a| a.name == TEMPLATE), "{attrs:?}");
+    assert_eq!(tags_of(&c, std::slice::from_ref(&n.id)).unwrap()[&n.id][0].name, "Work");
+    // Its own attachment (the same blob, used twice), linked from its text.
+    let atts = attachments_of(&c, &n.id).unwrap();
+    assert_eq!(atts.len(), 1);
+    assert_ne!(atts[0].id, "PIC");
+    assert_eq!(n.body, format!("## Agenda\n\n![x](attachment:{})\n", atts[0].id));
+    let blob: i64 = c.query_row("SELECT refcount FROM file_blobs", [], |r| r.get(0)).unwrap();
+    assert_eq!(blob, 2);
+    assert_eq!(titles(&c, Some(&n.id)), ["Notes", "Actions"]);
+    let kids = children(&c, Some(&n.id)).unwrap();
+    let copied_deep = children(&c, Some(&kids[0].note.id)).unwrap();
+    assert_eq!(copied_deep[0].note.title, "Deep");
+    assert_ne!(copied_deep[0].note.id, deep);
+    assert_eq!(children(&c, Some(&kids[1].note.id)).unwrap()[0].note.id, copied_deep[0].note.id, "the clone stays a clone");
+    assert!(!templates(&c).unwrap().iter().any(|(t, _)| t.id == n.id), "the copy is no template");
+    // The template itself is untouched; a given title wins.
+    assert_eq!(titles(&c, Some(&tpl)), ["Notes", "Actions"]);
+    let named = create_from_template(&c, &tpl, None, None, Some("Monday"), "web", T).unwrap();
+    assert_eq!(named.title, "Monday");
+    // A note made from the template inside the template does not copy itself.
+    let inside = create_from_template(&c, &tpl, Some(&tpl), None, None, "web", T).unwrap();
+    assert_eq!(titles(&c, Some(&inside.id)), ["Notes", "Actions"]);
+    assert_eq!(titles(&c, Some(&tpl)), ["Notes", "Actions", "Meeting"]);
+    // Off again; a note in the trash is not a template there.
+    set_template(&c, &tpl, Some(false), None).unwrap();
+    assert!(templates(&c).unwrap().is_empty());
+    assert_eq!(create_from_template(&c, "nope", None, None, None, "web", T).map(|_| ()), Err(NotebookError::NotFound));
+}
+
+#[test]
+fn day_notes_are_made_from_the_day_template() {
+    let c = open_test_db();
+    let a = create(&c, &NewNote { title: "Day".into(), body: "- [ ] Plan\n".into(), by: "web".into(), ..Default::default() }, T).unwrap().id;
+    let b = note(&c, None, "Other day");
+    set_icon(&c, &a, Some("📅")).unwrap();
+    set_template(&c, &b, None, Some(true)).unwrap();
+    // Marking another one takes the mark from the first; both stay templates.
+    set_template(&c, &a, None, Some(true)).unwrap();
+    assert_eq!(day_template(&c).unwrap().as_deref(), Some(a.as_str()));
+    let marked: Vec<(String, bool)> = templates(&c).unwrap().into_iter().map(|(n, d)| (n.title, d)).collect();
+    assert_eq!(marked, [("Day".to_string(), true), ("Other day".to_string(), false)]);
+    let (d, made) = day_note_or_create(&c, "2026-12-16", "Journal", "web", T).unwrap();
+    assert!(made);
+    assert_eq!((d.title.as_str(), d.body.as_str()), ("16 - Wednesday", "- [ ] Plan\n"));
+    assert_eq!(icons_of(&c, std::slice::from_ref(&d.id)).unwrap()[&d.id], "📅");
+    assert_eq!(date_of(&c, &d.id).unwrap().as_deref(), Some("2026-12-16"));
+    assert!(!has_label(&c, &d.id, DAY_TEMPLATE).unwrap());
+    // Unmarked: plain day notes again.
+    set_template(&c, &a, None, Some(false)).unwrap();
+    assert_eq!(day_template(&c).unwrap(), None);
+    assert!(has_label(&c, &a, TEMPLATE).unwrap());
+    let (e, _) = day_note_or_create(&c, "2026-12-17", "Journal", "web", T).unwrap();
+    assert_eq!(e.body, "");
+}

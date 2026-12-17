@@ -1,14 +1,16 @@
 //! A subtree of the notebook as a zip of Markdown files, for the user to
 //! keep or open in another Markdown app:
 //!
-//! - every note is `<Title>.md` with a front matter (id, title, tags,
-//!   created, modified), its children in the folder `<Title>/` beside it;
+//! - every note is `<Title>.md` with a front matter (id, title, icon, tags,
+//!   template, created, modified), its children in the folder `<Title>/`
+//!   beside it;
 //! - a note in several places (a clone) is written whole in the first place
 //!   met and as a short file pointing at it (`clone_of`) in the others;
 //! - attachments are in `<Title>.assets/`, and links to notes and
 //!   attachments in the bodies are rewritten to relative paths;
-//! - `rave-notebook.json` lists every note with its id, path, places, tags
-//!   and attachments (what a later import back into Rave needs).
+//! - `rave-notebook.json` lists every note with its id, path, places, tags,
+//!   labels and relations (the icon `iconEmoji`, `template`, Trilium's) and
+//!   attachments (what a later import back into Rave needs).
 
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
@@ -173,8 +175,15 @@ pub fn write_zip<W: Write + std::io::Seek>(
             text.push_str(&format!("clone_of: {}\n---\n\n[{}](<{}>)\n", yaml_str(first), n.title.replace(['[', ']'], ""), relative(here, first)));
             out.clones += 1;
         } else {
+            let attrs = db::attributes(conn, &n.id)?;
+            if let Some(icon) = db::icon_of(&attrs) {
+                text.push_str(&format!("icon: {}\n", yaml_str(&icon)));
+            }
             if !note_tags.is_empty() {
                 text.push_str(&format!("tags: [{}]\n", note_tags.iter().map(|t| yaml_str(t)).collect::<Vec<_>>().join(", ")));
+            }
+            if attrs.iter().any(|a| a.kind == "label" && a.name == db::TEMPLATE) {
+                text.push_str("template: true\n");
             }
             text.push_str(&format!("created: {}\nmodified: {}\n", date(n.created_at), date(n.modified_at)));
             if n.kind == "code" {
@@ -206,6 +215,7 @@ pub fn write_zip<W: Write + std::io::Seek>(
             manifest.push(serde_json::json!({
                 "id": n.id, "title": n.title, "path": p.path, "places": places.get(&p.id),
                 "kind": n.kind, "lang": n.lang, "tags": note_tags, "created": n.created_at, "modified": n.modified_at,
+                "attributes": attrs.iter().map(|a| serde_json::json!({"kind": a.kind, "name": a.name, "value": a.value})).collect::<Vec<_>>(),
                 "attachments": atts.iter().filter(|(_, a)| a.note_id == n.id).map(|(path, a)| serde_json::json!({"id": a.id, "name": a.name, "mime": a.mime, "path": path})).collect::<Vec<_>>(),
             }));
         }

@@ -386,3 +386,51 @@ async fn a_trilium_import_runs_in_the_background() {
     }
     assert_eq!(v["state"], "error", "{v}");
 }
+
+#[tokio::test]
+async fn icons_and_templates() {
+    let e = env(|_| {});
+    let p = e.note(None, "Projects", "").await;
+    let tpl = e.note(Some(&p), "Meeting", "## Agenda").await;
+    e.note(Some(&tpl), "Actions", "- [ ] ").await;
+    // An icon and the template mark need no etag; they show in the note, the tree, the path and search.
+    let (status, v) = e.call("PATCH", &format!("/api/notebook/notes/{p}"), Some(json!({ "icon": "📁" }))).await;
+    assert_eq!((status, v["icon"].as_str()), (StatusCode::OK, Some("📁")), "{v}");
+    let (status, v) = e.call("PATCH", &format!("/api/notebook/notes/{tpl}"), Some(json!({ "icon": "📋", "template": true }))).await;
+    assert_eq!((status, v["icon"].as_str(), v["template"].as_bool(), v["day_template"].as_bool()), (StatusCode::OK, Some("📋"), Some(true), Some(false)), "{v}");
+    assert_eq!(v["places"][0]["path"][0]["icon"], "📁");
+    assert!(v["attributes"].as_array().unwrap().iter().any(|a| a["name"] == "iconEmoji" && a["value"] == "📋"));
+    let (_, tree) = e.call("GET", &format!("/api/notebook/tree?parent={p}"), None).await;
+    assert_eq!((tree["children"][0]["icon"].as_str(), tree["children"][0]["template"].as_bool()), (Some("📋"), Some(true)));
+    let (_, found) = e.call("GET", "/api/notebook/search?q=agenda", None).await;
+    assert_eq!(found["items"][0]["icon"], "📋");
+    let (status, v) = e.call("PATCH", &format!("/api/notebook/notes/{p}"), Some(json!({ "icon": "folder" }))).await;
+    assert_eq!((status, code(&v)), (StatusCode::BAD_REQUEST, "NOTEBOOK_INVALID"));
+    // The templates.
+    let (status, list) = e.call("GET", "/api/notebook/templates", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(list, json!([{ "id": tpl, "title": "Meeting", "icon": "📋", "day": false, "children": 1 }]));
+    // A new note from it: its text, icon and the note below it, titled after it.
+    let (status, n) = e.call("POST", "/api/notebook/notes", Some(json!({ "template_id": tpl }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{n}");
+    assert_eq!((n["title"].as_str(), n["body"].as_str(), n["icon"].as_str(), n["template"].as_bool()), (Some("Meeting"), Some("## Agenda"), Some("📋"), Some(false)));
+    assert_eq!(e.titles(n["id"].as_str().unwrap()).await, ["Actions"]);
+    let (status, v) = e.call("POST", "/api/notebook/notes", Some(json!({ "template_id": "nope" }))).await;
+    assert_eq!((status, code(&v)), (StatusCode::NOT_FOUND, "NOTEBOOK_NOT_FOUND"));
+    // The day template: Today's new note is made from it.
+    let (_, v) = e.call("PATCH", &format!("/api/notebook/notes/{tpl}"), Some(json!({ "day_template": true }))).await;
+    assert_eq!(v["day_template"], true);
+    let (_, day) = e.call("POST", "/api/notebook/day/2026-12-16", None).await;
+    assert_eq!((day["title"].as_str(), day["body"].as_str(), day["icon"].as_str()), (Some("16 - Wednesday"), Some("## Agenda"), Some("📋")));
+    // Removed: the icon goes, the export keeps what is set.
+    let (_, v) = e.call("PATCH", &format!("/api/notebook/notes/{p}"), Some(json!({ "icon": null }))).await;
+    assert_eq!(v["icon"], Value::Null);
+    let (_, _, bytes) = e.raw("GET", &format!("/api/notebook/export?parent={p}"), &[], Body::empty()).await;
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut zip.by_name("Projects/Meeting.md").unwrap(), &mut text).unwrap();
+    assert!(text.contains("icon: \"📋\"\n") && text.contains("template: true\n"), "{text}");
+    let mut manifest = String::new();
+    std::io::Read::read_to_string(&mut zip.by_name("rave-notebook.json").unwrap(), &mut manifest).unwrap();
+    assert!(manifest.contains("\"iconEmoji\""), "{manifest}");
+}

@@ -48,7 +48,7 @@ pub const MAX_NOTES: usize = 200_000;
 
 /// Trilium's own labels: kept as attributes, never made tags.
 const SYSTEM_LABELS: &[&str] = &[
-    "iconClass", "color", "cssClass", "sorted", "sortDirection", "sortFoldersFirst", "top", "bottom", "archived", "readOnly", "autoReadOnlyDisabled",
+    "iconClass", "iconEmoji", "dayTemplate", "color", "cssClass", "sorted", "sortDirection", "sortFoldersFirst", "top", "bottom", "archived", "readOnly", "autoReadOnlyDisabled",
     "template", "workspace", "workspaceIconClass", "workspaceTabBackgroundColor", "hidePromotedAttributes", "calendarRoot", "dateNote", "monthNote",
     "yearNote", "weekNote", "quarterNote", "excludeFromLlm", "excludeFromExport", "excludeFromNoteMap", "shareRoot", "shareAlias", "shareHiddenFromTree",
     "shareCredentials", "shareIndex", "shareRaw", "shareOmitDefaultCss", "shareDisallowRobotIndexing", "shareFavicon", "shareJs", "shareCss",

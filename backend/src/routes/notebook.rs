@@ -8,7 +8,7 @@
 //! Saves of a title or body send the note's `etag` as `If-Match`; a stale
 //! one is 409 `NOTEBOOK_CONFLICT` and what was sent is kept as a revision.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use axum::body::Body;
@@ -152,6 +152,10 @@ pub struct NotebookChild {
     pub hidden: bool,
     pub modified_at: i64,
     pub tags: Vec<MessageTag>,
+    /// Its emoji icon (`null`: the default icon of its kind).
+    pub icon: Option<String>,
+    /// Marked "Use as template" (Trilium's `#template`).
+    pub template: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -168,6 +172,7 @@ pub struct NotebookTreeResponse {
 pub struct NoteCrumb {
     pub id: String,
     pub title: String,
+    pub icon: Option<String>,
 }
 
 /// One place of a note with the notes above it (breadcrumbs).
@@ -237,6 +242,12 @@ pub struct NoteDetail {
     pub backlinks: i64,
     /// For a day note: its date (`YYYY-MM-DD`).
     pub day: Option<String>,
+    /// Its emoji icon (the label `iconEmoji`, or Trilium's `iconClass` as an emoji).
+    pub icon: Option<String>,
+    /// Marked "Use as template" (the label `template`).
+    pub template: bool,
+    /// The template new day notes are made from (the label `dayTemplate`).
+    pub day_template: bool,
     /// The body sent was changed when saved (HTML outside the subset made text): load it again.
     pub sanitized: bool,
 }
@@ -253,6 +264,7 @@ pub struct NoteSummary {
     /// Its first place's path (`Projects / Garden`), empty at the top.
     pub path: String,
     pub tags: Vec<MessageTag>,
+    pub icon: Option<String>,
     /// In search results: plain text around the match.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
@@ -370,6 +382,12 @@ pub struct CreateNoteBody {
     #[serde(default)]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub tags: Option<Vec<String>>,
+    /// Made from this template: its text, icon, tags and the notes below it
+    /// (`body`, `kind` and `lang` are not used then; an empty title takes
+    /// the template's).
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub template_id: Option<String>,
 }
 
 fn some<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
@@ -398,6 +416,32 @@ pub struct PatchNoteBody {
     #[serde(default)]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub hidden: Option<bool>,
+    /// Its emoji icon; `null` removes it (Trilium's icon too). No If-Match needed.
+    #[serde(default, deserialize_with = "some")]
+    #[cfg_attr(feature = "ts-export", ts(optional, type = "string | null"))]
+    pub icon: Option<Option<String>>,
+    /// "Use as template" on or off.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub template: Option<bool>,
+    /// The template of new day notes (one note at most; on makes it a template).
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub day_template: Option<bool>,
+}
+
+/// A template (New note from template).
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+pub struct NotebookTemplate {
+    pub id: String,
+    pub title: String,
+    pub icon: Option<String>,
+    /// The template of new day notes.
+    pub day: bool,
+    /// Notes below it (copied along).
+    pub children: i64,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -480,18 +524,22 @@ pub struct DayQuery {
 // Building answers
 // ---------------------------------------------------------------------------
 
-fn crumbs(path: Vec<(String, String)>) -> Vec<NoteCrumb> {
-    path.into_iter().map(|(id, title)| NoteCrumb { id, title }).collect()
+fn crumbs(path: Vec<(String, String)>, icons: &HashMap<String, String>) -> Vec<NoteCrumb> {
+    path.into_iter().map(|(id, title)| NoteCrumb { icon: icons.get(&id).cloned(), id, title }).collect()
 }
 
 /// The note as the API gives it.
 pub(crate) fn detail(c: &Connection, n: NoteRow) -> ndb::R<NoteDetail> {
     let tags = ndb::tags_of(c, std::slice::from_ref(&n.id))?.remove(&n.id).unwrap_or_default();
-    let places = ndb::paths(c, &n.id)?
-        .into_iter()
-        .map(|(e, path)| NotePlace { entry_id: e.id, parent_id: e.parent_id, prefix: e.prefix, path: crumbs(path) })
-        .collect();
-    let attributes = ndb::attributes(c, &n.id)?.into_iter().map(|a| NoteAttribute { kind: a.kind, name: a.name, value: a.value }).collect();
+    let paths = ndb::paths(c, &n.id)?;
+    let above: Vec<String> = paths.iter().flat_map(|(_, p)| p.iter().map(|(id, _)| id.clone())).collect();
+    let icons = ndb::icons_of(c, &above)?;
+    let places = paths.into_iter().map(|(e, path)| NotePlace { entry_id: e.id, parent_id: e.parent_id, prefix: e.prefix, path: crumbs(path, &icons) }).collect();
+    let attrs = ndb::attributes(c, &n.id)?;
+    let icon = ndb::icon_of(&attrs);
+    let label = |name: &str| attrs.iter().any(|a| a.kind == "label" && a.name == name);
+    let (template, day_template) = (label(ndb::TEMPLATE), label(ndb::DAY_TEMPLATE));
+    let attributes = attrs.into_iter().map(|a| NoteAttribute { kind: a.kind, name: a.name, value: a.value }).collect();
     let attachments = ndb::attachments_of(c, &n.id)?
         .into_iter()
         .map(|a| NoteAttachmentEntry { id: a.id, name: a.name, mime: a.mime, size: a.size, created_at: a.created_at, created_by: a.created_by })
@@ -519,6 +567,9 @@ pub(crate) fn detail(c: &Connection, n: NoteRow) -> ndb::R<NoteDetail> {
         attachments,
         backlinks,
         day,
+        icon,
+        template,
+        day_template,
         sanitized: false,
     })
 }
@@ -531,11 +582,13 @@ fn path_text(c: &Connection, id: &str) -> ndb::R<String> {
 pub(crate) fn summaries(c: &Connection, rows: Vec<NoteRow>) -> ndb::R<Vec<NoteSummary>> {
     let ids: Vec<String> = rows.iter().map(|n| n.id.clone()).collect();
     let mut tags = ndb::tags_of(c, &ids)?;
+    let mut icons = ndb::icons_of(c, &ids)?;
     rows.into_iter()
         .map(|n| {
             Ok(NoteSummary {
                 path: path_text(c, &n.id)?,
                 tags: tags.remove(&n.id).unwrap_or_default(),
+                icon: icons.remove(&n.id),
                 id: n.id,
                 title: n.title,
                 kind: n.kind,
@@ -573,11 +626,15 @@ pub async fn tree(Extension(session): Extension<SessionState>, services: AppServ
         let kids = ndb::children(c, p.as_deref())?;
         let ids: Vec<String> = kids.iter().map(|k| k.note.id.clone()).collect();
         let mut tags = ndb::tags_of(c, &ids)?;
+        let mut icons = ndb::icons_of(c, &ids)?;
+        let templates: HashSet<String> = ndb::templates(c)?.into_iter().map(|(n, _)| n.id).collect();
         Ok(kids
             .into_iter()
             .map(|k| NotebookChild {
                 entry_id: k.entry.id,
                 tags: tags.remove(&k.note.id).unwrap_or_default(),
+                icon: icons.remove(&k.note.id),
+                template: templates.contains(&k.note.id),
                 note_id: k.note.id,
                 parent_id: k.entry.parent_id,
                 position: k.entry.position,
@@ -604,6 +661,23 @@ pub async fn titles(Extension(session): Extension<SessionState>, services: AppSe
     Ok(Json(rows.into_iter().map(|(id, title, parent_id)| NotebookTitle { id, title, parent_id }).collect::<Vec<_>>()).into_response())
 }
 
+/// `GET /api/notebook/templates`: the notes marked "Use as template", by title.
+pub async fn templates(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Response, AppError> {
+    let rows = run(&services, &session, |c| {
+        let tpls = ndb::templates(c)?;
+        let ids: Vec<String> = tpls.iter().map(|(n, _)| n.id.clone()).collect();
+        let mut icons = ndb::icons_of(c, &ids)?;
+        tpls.into_iter()
+            .map(|(n, day)| {
+                let children = ndb::children(c, Some(&n.id))?.len() as i64;
+                Ok(NotebookTemplate { icon: icons.remove(&n.id), id: n.id, title: n.title, day, children })
+            })
+            .collect::<ndb::R<Vec<_>>>()
+    })
+    .await?;
+    Ok(Json(rows).into_response())
+}
+
 /// `GET /api/notebook/notes/{id}`.
 pub async fn get(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = note_id(&id)?;
@@ -614,6 +688,7 @@ pub async fn get(Extension(session): Extension<SessionState>, services: AppServi
 /// Make a note (the web's and agents' way).
 pub(crate) async fn create_note(services: &AppServices, session: &SessionState, body: CreateNoteBody, by: String) -> Result<NoteDetail, AppError> {
     let parent = parent_param(body.parent_id.as_deref())?;
+    let template = body.template_id.as_deref().map(note_id).transpose()?;
     let sent = body.body.clone().unwrap_or_default();
     let tags = body.tags.unwrap_or_default();
     let new = ndb::NewNote {
@@ -628,11 +703,14 @@ pub(crate) async fn create_note(services: &AppServices, session: &SessionState, 
     };
     let d = run(services, session, move |c| {
         ndb::tx(c, |c| {
-            let n = ndb::create(c, &new, crate::notebook::now())?;
+            let n = match &template {
+                Some(tpl) => ndb::create_from_template(c, tpl, new.parent.as_deref(), new.index, Some(&new.title), &new.by, crate::notebook::now())?,
+                None => ndb::create(c, &new, crate::notebook::now())?,
+            };
             for t in &tags {
                 ndb::set_tag(c, &n.id, t, true)?;
             }
-            let sanitized = n.body != sent;
+            let sanitized = template.is_none() && n.body != sent;
             Ok(NoteDetail { sanitized, ..detail(c, n)? })
         })
     })
@@ -674,6 +752,18 @@ pub async fn patch(
     let etag = if_match(&headers);
     if (body.title.is_some() || body.body.is_some() || body.kind.is_some()) && etag.is_none() {
         return Err(status(StatusCode::PRECONDITION_REQUIRED, codes::IF_MATCH_REQUIRED, "Send the note's etag as If-Match"));
+    }
+    if body.icon.is_some() || body.template.is_some() || body.day_template.is_some() {
+        let (nid, icon, template, day) = (id.clone(), body.icon.clone(), body.template, body.day_template);
+        run(&services, &session, move |c| {
+            ndb::tx(c, |c| {
+                if let Some(icon) = &icon {
+                    ndb::set_icon(c, &nid, icon.as_deref())?;
+                }
+                ndb::set_template(c, &nid, template, day)
+            })
+        })
+        .await?;
     }
     let change = ndb::NoteChange { title: body.title, body: body.body, kind: body.kind, lang: body.lang, hidden: body.hidden, if_match: etag, by: client(&headers), snapshot: None };
     let d = change_note(&services, &session, id, change).await?;

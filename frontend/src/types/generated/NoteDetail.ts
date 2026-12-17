@@ -41,6 +41,18 @@ backlinks: number,
  */
 day: string | null, 
 /**
+ * Its emoji icon (the label `iconEmoji`, or Trilium's `iconClass` as an emoji).
+ */
+icon: string | null, 
+/**
+ * Marked "Use as template" (the label `template`).
+ */
+template: boolean, 
+/**
+ * The template new day notes are made from (the label `dayTemplate`).
+ */
+day_template: boolean, 
+/**
  * The body sent was changed when saved (HTML outside the subset made text): load it again.
  */
 sanitized: boolean, };

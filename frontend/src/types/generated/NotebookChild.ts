@@ -38,4 +38,12 @@ places: number,
 /**
  * Hidden from agents (itself; a note below a hidden one is hidden too).
  */
-hidden: boolean, modified_at: number, tags: Array<MessageTag>, };
+hidden: boolean, modified_at: number, tags: Array<MessageTag>, 
+/**
+ * Its emoji icon (`null`: the default icon of its kind).
+ */
+icon: string | null, 
+/**
+ * Marked "Use as template" (Trilium's `#template`).
+ */
+template: boolean, };
