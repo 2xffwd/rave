@@ -277,7 +277,9 @@ export function RichTextEditor({
   // document is replaced and the cursor jumps to the start, so typed text
   // comes out backwards (Android keyboards, whose composing text makes the
   // HTML differ for a moment). Only a value we did not emit is external, and
-  // it waits while the keyboard is composing.
+  // it waits while the keyboard is composing. It also runs once the editor is
+  // ready: content set while it was starting (compose putting in the signature
+  // right after opening) would otherwise never reach it.
   useEffect(() => {
     if (!isReady) return;
     if (!editor || editor.isDestroyed) return;
@@ -287,7 +289,7 @@ export function RichTextEditor({
       emitted.current = [];
       editor.commands.setContent(content);
     }
-  }, [content]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [content, isReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The link dialog, with the link the selection already has ("" for none).
   // The editor keeps its selection while the dialog has the focus.
