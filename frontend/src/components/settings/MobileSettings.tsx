@@ -26,6 +26,7 @@ import { CheckRow, ResetButton, SettingsBlock, SettingsLoading, SettingsPage, Se
 import { useSavePrefs, type PrefsPatch } from "./useSavePrefs";
 import { useTranslations } from "@/lib/i18n";
 import { useFilesEnabled } from "@/hooks/useFiles";
+import { useNotebookEnabled } from "@/hooks/useNotebook";
 import { useChatConnected } from "@/hooks/useChat";
 import { cn } from "@/lib/utils";
 
@@ -40,6 +41,7 @@ export function MobileSettings() {
   const t = useTranslations("settings.mobile");
   const tn = useTranslations("nav");
   const filesOn = useFilesEnabled();
+  const notesOn = useNotebookEnabled();
   // This screen's layout has the tab bar but no floating button: Compose is always a tab here.
   const compactLayout = useIsCompactDesktop();
   const chatOn = useChatConnected();
@@ -51,9 +53,9 @@ export function MobileSettings() {
   const readerOptions = READER_SWIPE_ACTIONS.map((a) => ({ value: a, label: readerSwipeActionLabel(a) }));
 
   const composeInTabs = (prefs.mobile_compose ?? "fab") === "tab";
-  // The chosen tabs in their order; Files kept even when the server has it off, so saving keeps it.
-  const chosen = orderedMobileTabs(prefs.mobile_nav_tabs, { compose: composeInTabs, files: true });
-  const shown = (tab: MobileTabProduct) => tab !== "files" || filesOn;
+  // The chosen tabs in their order; Files and Notes kept even when the server has them off, so saving keeps them.
+  const chosen = orderedMobileTabs(prefs.mobile_nav_tabs, { compose: composeInTabs, files: true, notes: true });
+  const shown = (tab: MobileTabProduct) => (tab !== "files" || filesOn) && (tab !== "notes" || notesOn);
   const rows: MobileTabProduct[] = [...chosen, ...MOBILE_TAB_PRODUCTS.filter((tab) => !chosen.includes(tab))].filter(shown);
   // Where each chosen tab lands on this screen: Mail (and Chat) come first; past its number of tabs the last place is More.
   const fixedCount = chatOn ? 2 : 1;
@@ -70,7 +72,7 @@ export function MobileSettings() {
     saveOrder(next, tab === "compose" ? { mobile_compose: on ? "fab" : "tab" } : {});
   };
 
-  // Up or down past the neighbour shown (a hidden Files row is skipped).
+  // Up or down past the neighbour shown (a hidden Files or Notes row is skipped).
   const move = (tab: MobileTabProduct, by: -1 | 1) => {
     const i = onBar.indexOf(tab);
     const other = onBar[i + by];

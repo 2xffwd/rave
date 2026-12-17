@@ -108,6 +108,10 @@ pub enum MailEvent {
     /// trash is -1), `ids` the files and folders added, changed or removed.
     /// Lists load again; nothing is notified.
     FilesChanged { folders: Vec<i64>, ids: Vec<i64> },
+    /// The user's notebook changed (`crate::routes::notebook`), here, on
+    /// another device, by an agent or an import: `ids` the notes added,
+    /// changed, moved or removed (empty: many; load the tree again).
+    NotebookChanged { ids: Vec<String> },
     /// A new Matrix message in one of the user's rooms (feature `matrix`).
     #[cfg(feature = "matrix")]
     ChatMessage {

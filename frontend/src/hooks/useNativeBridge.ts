@@ -153,7 +153,7 @@ export function openPendingCompose(isCancelled: () => boolean = () => false): vo
         }
       };
       // A share (not a mailto: link) may go to a chat instead.
-      if (req.share) await offerShare({ text: chatShareText(req.subject, req.body), files }, () => void toMail());
+      if (req.share) await offerShare({ text: chatShareText(req.subject, req.body), files }, () => void toMail(), { title: req.subject, text: req.body, url: "" });
       else await toMail();
     })
     .catch(() => {

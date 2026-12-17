@@ -18,7 +18,7 @@ const { mockUiState, mockSearchData, mockMessages, updateFlags } = vi.hoisted(()
     setCommandPaletteOpen: vi.fn(),
     setKeyboardNav: vi.fn(),
     readingPane: "right" as "right" | "bottom" | "off",
-    viewMode: "mail" as "mail" | "settings",
+    viewMode: "mail" as "mail" | "settings" | "notes",
     setSettingsTab: vi.fn(),
     shortcutPreset: "gmail" as "gmail" | "outlook" | "thunderbird" | "off",
     selectedMessageUids: [] as number[],
@@ -113,6 +113,48 @@ describe("useKeyboardShortcuts", () => {
       expect(mockUiState.setSearchActive).not.toHaveBeenCalled();
     } finally {
       mockUiState.shortcutPreset = "gmail";
+    }
+  });
+
+  it("the note tab keys (Alt+W, Alt+←/→, Alt+Shift+T) work in Notes, also while writing, and leave Ctrl+W to the browser", () => {
+    const calls: string[] = [];
+    const editor = document.createElement("div");
+    editor.contentEditable = "true";
+    document.body.appendChild(editor);
+    mockUiState.viewMode = "notes";
+    try {
+      renderHook(() => {
+        useKeyboardShortcuts();
+        useShortcutHandlers("notes", {
+          noteTabClose: () => void calls.push("close"),
+          noteTabNext: () => void calls.push("next"),
+          noteTabPrev: () => false,
+          noteTabReopen: () => void calls.push("reopen"),
+        });
+      });
+      editor.focus();
+      const events: KeyboardEvent[] = [];
+      const send = (key: string, init: KeyboardEventInit) =>
+        act(() => {
+          const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+          events.push(e);
+          editor.dispatchEvent(e);
+        });
+      send("w", { altKey: true, code: "KeyW" });
+      send("ArrowRight", { altKey: true });
+      send("T", { altKey: true, shiftKey: true, code: "KeyT" });
+      send("w", { ctrlKey: true, code: "KeyW" });
+      send("ArrowLeft", { altKey: true });
+      expect(calls).toEqual(["close", "next", "reopen"]);
+      expect(events.map((e) => e.defaultPrevented)).toEqual([true, true, true, false, false]);
+      // Outside Notes the keys are not taken.
+      mockUiState.viewMode = "mail";
+      send("w", { altKey: true, code: "KeyW" });
+      expect(calls).toHaveLength(3);
+      expect(events[5].defaultPrevented).toBe(false);
+    } finally {
+      mockUiState.viewMode = "mail";
+      editor.remove();
     }
   });
 

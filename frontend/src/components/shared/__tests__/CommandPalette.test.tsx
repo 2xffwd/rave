@@ -73,6 +73,7 @@ vi.mock("@/hooks/useDisplayPreferences", () => ({
   useUpdateDisplayPreferences: () => ({ mutate: vi.fn() }),
 }));
 vi.mock("@/hooks/useFiles", () => ({ useFilesEnabled: () => env.files }));
+vi.mock("@/hooks/useNotebook", () => ({ useNotebookEnabled: () => false }));
 vi.mock("@/hooks/useChat", () => ({ useChatConnected: () => env.chat }));
 vi.mock("@/hooks/useEditor", () => ({ useEditFile: () => ({ editorOf: () => (env.editors ? {} : null) }) }));
 vi.mock("@/components/shared/DemoLocked", () => ({ useDemo: () => env.demo }));

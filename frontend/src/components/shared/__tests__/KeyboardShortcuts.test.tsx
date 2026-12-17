@@ -7,7 +7,7 @@ const { mockUiState } = vi.hoisted(() => ({
     shortcutsOpen: true,
     effectiveAnimationMode: "off" as const,
     shortcutPreset: "gmail" as "gmail" | "outlook" | "thunderbird" | "off",
-    viewMode: "mail" as "mail" | "tasks",
+    viewMode: "mail" as "mail" | "tasks" | "notes",
     setShortcutsOpen: vi.fn(),
     setViewMode: vi.fn(),
     setSettingsTab: vi.fn(),
@@ -71,6 +71,20 @@ describe("KeyboardShortcuts dialog", () => {
     mockUiState.viewMode = "mail";
     render(<KeyboardShortcuts />);
     expect(screen.queryByTestId("shortcuts-task-panel")).toBeNull();
+  });
+
+  it("lists the note tab keys in the Notes view only", () => {
+    mockUiState.viewMode = "notes";
+    const { unmount } = render(<KeyboardShortcuts />);
+    expect(screen.getByRole("heading", { name: "Notes" })).toBeTruthy();
+    expect(keysOf("noteTabClose")).toEqual(["Alt", "W"]);
+    expect(keysOf("noteTabNext")).toEqual(["Alt", "→"]);
+    expect(keysOf("noteTabPrev")).toEqual(["Alt", "←"]);
+    expect(keysOf("noteTabReopen")).toEqual(["Alt", "Shift", "T"]);
+    unmount();
+    mockUiState.viewMode = "mail";
+    render(<KeyboardShortcuts />);
+    expect(row("noteTabClose")).toBeNull();
   });
 
   it("follows the set in use", () => {

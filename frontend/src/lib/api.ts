@@ -158,13 +158,18 @@ export async function apiGet<T>(path: string, signal?: AbortSignal, extraHeaders
 export async function apiPatch<T>(
   path: string,
   body: Record<string, unknown>,
+  extraHeaders: Record<string, string> = {},
+  /** `keepalive`: the request outlives the page (a save as the tab closes; bodies up to 64 KiB). */
+  init: Pick<RequestInit, "keepalive"> = {},
 ): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
+    ...init,
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",
       "X-Requested-With": "XMLHttpRequest",
       ...getActiveAccountHeader(),
+      ...extraHeaders,
     },
     credentials: "same-origin",
     body: JSON.stringify(body),
@@ -341,6 +346,24 @@ export async function apiPutBytes<T>(
     throw await parseErrorResponse(res);
   }
   return { status: res.status, data: await res.json() };
+}
+
+/** `POST` raw bytes (a file as the body, its type as `Content-Type`); the JSON answer. */
+export async function apiPostBytes<T>(path: string, body: Blob, contentType?: string): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": contentType || body.type || "application/octet-stream",
+      "X-Requested-With": "XMLHttpRequest",
+      ...getActiveAccountHeader(),
+    },
+    credentials: "same-origin",
+    body,
+  });
+  if (!res.ok) {
+    throw await parseErrorResponse(res);
+  }
+  return res.json();
 }
 
 export async function apiDelete<T>(

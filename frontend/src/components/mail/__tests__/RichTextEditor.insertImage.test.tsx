@@ -4,7 +4,7 @@ import { useState } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { entry, immichAsset, requests, stubFilesServer } from "@/test/filesServer";
-import { RichTextEditor } from "../RichTextEditor";
+import { RichTextEditor, type PickedImage } from "../RichTextEditor";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -34,14 +34,14 @@ const ITEMS = [
   entry({ id: 4, name: "huge.jpg", mime: "image/jpeg", file_type: "images", size: 90 * 1024 * 1024 }),
 ];
 
-function renderEditor(imageSources?: { files: boolean; immich: boolean }) {
+function renderEditor(imageSources?: { files: boolean; immich: boolean }, pickedImage?: (pick: PickedImage) => Promise<string | null>) {
   const state = { body: "<p>Hi</p>" };
   let n = 0;
   const onImageUpload = vi.fn(async (file: File): Promise<string | null> => (file ? `/api/drafts/7/attachments/att${++n}/content` : null));
   function Harness() {
     const [b, setB] = useState(state.body);
     state.body = b;
-    return <RichTextEditor content={b} onChange={setB} onImageUpload={onImageUpload} imageSources={imageSources} />;
+    return <RichTextEditor content={b} onChange={setB} onImageUpload={onImageUpload} imageSources={imageSources} pickedImage={pickedImage} />;
   }
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -175,5 +175,30 @@ describe("Insert image from Files and Immich", () => {
     expect(requests(fetchMock, "GET", `/files/sources/immich/assets/${BEACH}/original`)).toHaveLength(0);
     expect(requests(fetchMock, "GET", "/files/sources/immich/assets")[0].url).toContain("type=image");
     await waitFor(() => expect(state.body).toContain('src="/api/drafts/7/attachments/att1/content"'));
+  });
+
+  it("hands picks to pickedImage (Notes attach them on the server) and inserts what it gives", async () => {
+    const { fetchMock } = stubFilesServer({ items: ITEMS, immich: { assets: [immichAsset({ id: BEACH, filename: "beach.jpg" })] } });
+    const picked = vi.fn(async (pick: PickedImage) => ("file" in pick ? `/api/notebook/attachments/f${pick.file.id}` : `/api/notebook/attachments/${pick.asset.id.slice(0, 4)}`));
+    const { state, onImageUpload } = renderEditor({ files: true, immich: true }, picked);
+    await pressInsertImage();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "From Files" }));
+    let dialog = await screen.findByRole("dialog", { name: "Insert pictures" });
+    fireEvent.click((await within(dialog).findByText("photo.png")).closest("label")!.querySelector("input")!);
+    fireEvent.click(within(dialog).getByTestId("attach-from-files-confirm"));
+    await waitFor(() => expect(state.body).toContain('src="/api/notebook/attachments/f1"'));
+
+    await pressInsertImage();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "From Immich" }));
+    dialog = await screen.findByRole("dialog", { name: "Insert pictures" });
+    fireEvent.click(await within(dialog).findByRole("button", { name: "beach.jpg" }));
+    fireEvent.click(within(dialog).getByTestId("attach-from-files-confirm"));
+    await waitFor(() => expect(state.body).toContain('src="/api/notebook/attachments/c4e9"'));
+
+    expect(picked).toHaveBeenCalledTimes(2);
+    // Nothing fetched or uploaded by the editor itself.
+    expect(onImageUpload).not.toHaveBeenCalled();
+    expect(requests(fetchMock, "GET", "/files/1/content")).toHaveLength(0);
+    expect(requests(fetchMock, "GET", `/files/sources/immich/assets/${BEACH}/thumb`).filter((r) => r.url.includes("size=preview"))).toHaveLength(0);
   });
 });

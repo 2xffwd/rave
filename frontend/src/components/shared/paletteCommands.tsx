@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import {
   CalendarDays,
   CalendarPlus,
+  Compass,
   FilePlus,
   FileSpreadsheet,
   FileText,
@@ -27,6 +28,8 @@ import {
   Trash2,
   Upload,
   UserPlus,
+  NotebookPen,
+  CalendarCheck,
   Users,
 } from "lucide-react";
 import { useDemo } from "@/components/shared/DemoLocked";
@@ -34,6 +37,7 @@ import { useMailNavBadge, type NavBadgeState } from "@/components/shared/NavMark
 import { useChatConnected } from "@/hooks/useChat";
 import { useEditFile } from "@/hooks/useEditor";
 import { useFilesEnabled } from "@/hooks/useFiles";
+import { useNotebookEnabled } from "@/hooks/useNotebook";
 import { useSettingsRequirements } from "@/hooks/useSettingsRequirements";
 import { focusMailSearch, goToView, openSettingsTab, runViewAction } from "@/lib/crossView";
 import { useTranslations } from "@/lib/i18n";
@@ -95,6 +99,7 @@ export function usePaletteCommands({ toggleTheme, dark }: { toggleTheme: () => v
 } {
   const t = useTranslations("commandPalette");
   const files = useFilesEnabled();
+  const notes = useNotebookEnabled();
   const chat = useChatConnected();
   const demo = useDemo();
   const { editorOf } = useEditFile();
@@ -139,6 +144,11 @@ export function usePaletteCommands({ toggleTheme, dark }: { toggleTheme: () => v
     add("uploadFiles", "create", <Upload className="size-4" />, () => void runViewAction("files.upload"));
   }
 
+  if (notes) {
+    add("newNote", "create", <NotebookPen className="size-4" />, () => void runViewAction("notes.new"));
+    add("todaysNote", "create", <CalendarCheck className="size-4" />, () => void runViewAction("notes.today"));
+  }
+
   // Actions
   add("searchMail", "actions", <TextSearch className="size-4" />, () => void focusMailSearch(), "search");
   add("searchEverything", "actions", <Search className="size-4" />, () => useUiStore.getState().setGlobalSearchOpen(true), "globalSearch");
@@ -155,6 +165,10 @@ export function usePaletteCommands({ toggleTheme, dark }: { toggleTheme: () => v
   add("goToTrash", "navigate", <Trash2 className="size-4" />, () => goToFolder("Trash"));
   if (chat) add("goToChat", "navigate", <MessageCircle className="size-4" />, () => goToView("chat"));
   if (files) add("goToFiles", "navigate", <FolderClosed className="size-4" />, () => goToView("files"));
+  if (notes) {
+    add("goToNotes", "navigate", <NotebookPen className="size-4" />, () => goToView("notes"));
+    add("jumpToNote", "navigate", <Compass className="size-4" />, () => void runViewAction("notes.jump"), "noteJump");
+  }
   add("goToCalendar", "navigate", <CalendarDays className="size-4" />, () => goToView("calendar"), "goCalendar");
   add("goToContacts", "navigate", <Users className="size-4" />, () => goToView("contacts"), "goContacts");
   add("goToTasks", "navigate", <ListTodo className="size-4" />, () => goToView("tasks"));

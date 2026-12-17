@@ -28,6 +28,7 @@ export type SettingsTabId =
   | "calendars"
   | "contacts"
   | "chat"
+  | "notes"
   | "signin"
   | "security"
   | "agents"
@@ -45,9 +46,10 @@ export type SettingsTabId =
 /** "chat": chat is set up on this server (GET /api/chat/state). */
 /** "webhooks": outgoing webhooks are on (not in the demo, nor with WEBHOOKS_ENABLED=false). */
 /** "files_webdav": Files over WebDAV (FILES_ENABLED, not in the demo). */
-export type SettingsRequirement = "pgp" | "password_change" | "fetch_accounts" | "identity_smtp" | "admin" | "browser" | "mcp" | "chat" | "webhooks" | "files_webdav";
+/** "notebook": Notes (NOTES_ENABLED, not in the demo). */
+export type SettingsRequirement = "pgp" | "password_change" | "fetch_accounts" | "identity_smtp" | "admin" | "browser" | "mcp" | "chat" | "webhooks" | "files_webdav" | "notebook";
 
-export type SettingsGroupId = "myAccount" | "general" | "mail" | "calendar" | "contacts" | "chat" | "server" | "admin" | "help";
+export type SettingsGroupId = "myAccount" | "general" | "mail" | "calendar" | "contacts" | "chat" | "notes" | "server" | "admin" | "help";
 
 export interface SettingsTab {
   id: SettingsTabId;
@@ -108,6 +110,11 @@ const GROUPS: { id: SettingsGroupId; tabs: TabDef[] }[] = [
     // Only where the server has chat (Matrix and its bridges).
     id: "chat",
     tabs: [{ id: "chat", requires: "chat" }],
+  },
+  {
+    // Notes: importing from Trilium and exporting as Markdown (only where Notes are on).
+    id: "notes",
+    tabs: [{ id: "notes", requires: "notebook" }],
   },
   {
     // About the install, not about you.
@@ -261,6 +268,8 @@ export const SETTINGS_INDEX: IndexDef[] = [
   // Contacts
   { tab: "contacts", id: "setting-phone-country", key: "phoneCountry" },
   // Chat
+  { tab: "notes", id: "setting-notes-import", key: "notesImport", requires: "notebook" },
+  { tab: "notes", id: "setting-notes-export", key: "notesExport", requires: "notebook" },
   { tab: "chat", id: "setting-chat", key: "chat", requires: "chat" },
   { tab: "chat", id: "setting-chat-networks", key: "chatNetworks", requires: "chat" },
   { tab: "chat", id: "setting-chat-layout", key: "chatLayout", requires: "chat" },

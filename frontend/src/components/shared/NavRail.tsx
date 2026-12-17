@@ -10,6 +10,7 @@ import {
   MessageCircle,
   Settings,
   FolderClosed,
+  NotebookPen,
   Moon,
   Search,
   Sun,
@@ -31,6 +32,7 @@ import { useChatNavBadge, useMailNavBadge } from "@/components/shared/NavMarkRea
 import { CalendarDot, useCalendarNavBadge } from "@/components/shared/CalendarNavBadge";
 import { useOpenNextChangedBoard, useTasksNavBadge } from "@/components/shared/TasksNavBadge";
 import { useFilesEnabled } from "@/hooks/useFiles";
+import { useNotebookEnabled } from "@/hooks/useNotebook";
 import { DEFAULT_VIEW, viewToHash, type ViewMode } from "@/lib/urlState";
 
 type NavButtonClickEvent = MouseEvent<Element>;
@@ -189,6 +191,8 @@ export function NavRail() {
   const openNextChangedBoard = useOpenNextChangedBoard();
   // Files (FILES_ENABLED): only on servers that have them.
   const files = useFilesEnabled();
+  // Notes (NOTES_ENABLED): likewise.
+  const notes = useNotebookEnabled();
 
   const toggleTheme = useCallback((event: NavButtonClickEvent) => {
     const next = resolvedTheme === "dark" ? "light" : "dark";
@@ -296,6 +300,15 @@ export function NavRail() {
               active={viewMode === "files"}
               href={productHref("files")}
               onClick={() => setViewMode(viewMode === "files" ? "mail" : "files")}
+            />
+          )}
+          {notes && (
+            <NavButton
+              icon={<NotebookPen className="size-5" />}
+              label={t("notes")}
+              active={viewMode === "notes"}
+              href={productHref("notes")}
+              onClick={() => setViewMode(viewMode === "notes" ? "mail" : "notes")}
             />
           )}
           {chat && (

@@ -22,7 +22,7 @@ export type FilesViewPlace = "mail" | "chat";
 
 /** What a view (not mail) says it shows, for the window title. */
 export interface WindowPlace {
-  view: "contacts" | "calendar" | "tasks" | "chat" | "files";
+  view: "contacts" | "calendar" | "tasks" | "chat" | "files" | "notes";
   label: string;
 }
 
@@ -42,6 +42,12 @@ interface PersistedSettings {
   filesSidebarWidth: number;
   filesDetailWidth: number;
   filesShowDetails: boolean;
+  /** Notes view: width of the tree and of the details panel (wider layouts). */
+  notesSidebarWidth: number;
+  notesInfoWidth: number;
+  /** Notes: the note's text across the whole pane instead of a readable column. */
+  /** Notes: the side panel (the day-note calendar) shown beside the note. */
+  notesSidePanel: boolean;
   /** Task notes edited as Markdown text instead of formatted. */
   taskNotesRaw: boolean;
   /** Files view: the compact list (default) or tiles with thumbnails. */
@@ -68,6 +74,9 @@ const DEFAULT_SETTINGS: PersistedSettings = {
   filesSidebarWidth: 240,
   filesDetailWidth: 320,
   filesShowDetails: false,
+  notesSidebarWidth: 256,
+  notesInfoWidth: 288,
+  notesSidePanel: true,
   taskNotesRaw: false,
   filesView: "list",
   filesPlaceViews: { mail: "list", chat: "list" },
@@ -96,6 +105,9 @@ function loadSettings(): PersistedSettings {
         filesSidebarWidth: typeof parsed.filesSidebarWidth === "number" ? parsed.filesSidebarWidth : DEFAULT_SETTINGS.filesSidebarWidth,
         filesDetailWidth: typeof parsed.filesDetailWidth === "number" ? parsed.filesDetailWidth : DEFAULT_SETTINGS.filesDetailWidth,
         filesShowDetails: typeof parsed.filesShowDetails === "boolean" ? parsed.filesShowDetails : DEFAULT_SETTINGS.filesShowDetails,
+        notesSidebarWidth: typeof parsed.notesSidebarWidth === "number" ? parsed.notesSidebarWidth : DEFAULT_SETTINGS.notesSidebarWidth,
+        notesInfoWidth: typeof parsed.notesInfoWidth === "number" ? parsed.notesInfoWidth : DEFAULT_SETTINGS.notesInfoWidth,
+        notesSidePanel: parsed.notesSidePanel !== false,
         taskNotesRaw: parsed.taskNotesRaw === true,
         filesView: parsed.filesView === "grid" ? "grid" : "list",
         filesPlaceViews: {
@@ -165,6 +177,9 @@ export interface UiState {
   filesSidebarWidth: number;
   filesDetailWidth: number;
   filesShowDetails: boolean;
+  notesSidebarWidth: number;
+  notesInfoWidth: number;
+  notesSidePanel: boolean;
   taskNotesRaw: boolean;
   filesView: FilesViewMode;
   filesPlaceViews: Record<FilesViewPlace, FilesViewMode>;
@@ -185,7 +200,7 @@ export interface UiState {
   theme: ThemeMode;
   searchQuery: string;
   searchActive: boolean;
-  viewMode: "mail" | "contacts" | "settings" | "calendar" | "tasks" | "chat" | "files";
+  viewMode: "mail" | "contacts" | "settings" | "calendar" | "tasks" | "chat" | "files" | "notes";
   /** Tasks view: the open list (null: the default one) and task (mirrored in the URL). */
   taskListId: number | null;
   taskId: string | null;
@@ -200,6 +215,8 @@ export interface UiState {
    * "trash", "mail", "search:<query>"); null: the top of My files.
    */
   filesPlace: string | null;
+  /** Notes view: the note open (its id), "trash" or "search:<query>"; null: none chosen. */
+  notesPlace: string | null;
   /**
    * Where the open view is, as it names it (the chat's name, the folder, the
    * board, the contact group), for the window title; set by the view itself.
@@ -283,6 +300,9 @@ export interface UiState {
   setFilesSidebarWidth: (width: number) => void;
   setFilesDetailWidth: (width: number) => void;
   setFilesShowDetails: (show: boolean) => void;
+  setNotesSidebarWidth: (width: number) => void;
+  setNotesInfoWidth: (width: number) => void;
+  setNotesSidePanel: (open: boolean) => void;
   setTaskDetailWidth: (width: number) => void;
   setTaskNotesRaw: (raw: boolean) => void;
   setFilesView: (view: FilesViewMode) => void;
@@ -299,7 +319,7 @@ export interface UiState {
   setSearchActive: (active: boolean) => void;
   setMobileSearchOpen: (open: boolean) => void;
   clearSearch: () => void;
-  setViewMode: (mode: "mail" | "contacts" | "settings" | "calendar" | "tasks" | "chat" | "files") => void;
+  setViewMode: (mode: "mail" | "contacts" | "settings" | "calendar" | "tasks" | "chat" | "files" | "notes") => void;
   setSettingsTab: (tab: string) => void;
   /** Open a list (and a task in it) in the Tasks view. */
   setTaskSelection: (listId: number | null, taskId: string | null) => void;
@@ -312,6 +332,8 @@ export interface UiState {
   setSharedContacts: (shared: SharedContacts | null) => void;
   /** Open a place of Files; `show` also goes to the Files view. */
   setFilesPlace: (place: string | null, show?: boolean) => void;
+  /** Open a note (or the trash, a search) in Notes; `show` also goes to the Notes view. */
+  setNotesPlace: (place: string | null, show?: boolean) => void;
   setWindowPlace: (place: WindowPlace | null) => void;
   setChatSearchQuery: (query: string) => void;
   setGlobalSearchOpen: (open: boolean) => void;
@@ -383,6 +405,9 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   filesSidebarWidth: initial.filesSidebarWidth,
   filesDetailWidth: initial.filesDetailWidth,
   filesShowDetails: initial.filesShowDetails,
+  notesSidebarWidth: initial.notesSidebarWidth,
+  notesInfoWidth: initial.notesInfoWidth,
+  notesSidePanel: initial.notesSidePanel,
   taskNotesRaw: initial.taskNotesRaw,
   filesView: initial.filesView,
   filesPlaceViews: initial.filesPlaceViews,
@@ -482,6 +507,18 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
     saveSettings({ filesShowDetails: show });
     set({ filesShowDetails: show });
   },
+  setNotesSidebarWidth: (width) => {
+    saveSettings({ notesSidebarWidth: width });
+    set({ notesSidebarWidth: width });
+  },
+  setNotesInfoWidth: (width) => {
+    saveSettings({ notesInfoWidth: width });
+    set({ notesInfoWidth: width });
+  },
+  setNotesSidePanel: (open) => {
+    saveSettings({ notesSidePanel: open });
+    set({ notesSidePanel: open });
+  },
   setTaskDetailWidth: (width) => {
     saveSettings({ taskDetailWidth: width });
     set({ taskDetailWidth: width });
@@ -560,6 +597,8 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   setSharedContacts: (shared) => set({ sharedContacts: shared }),
   filesPlace: null,
   setFilesPlace: (place, show = false) => set(show ? { filesPlace: place, viewMode: "files" } : { filesPlace: place }),
+  notesPlace: null,
+  setNotesPlace: (place, show = false) => set(show ? { notesPlace: place, viewMode: "notes" } : { notesPlace: place }),
   windowPlace: null,
   setWindowPlace: (place) =>
     set((s) =>

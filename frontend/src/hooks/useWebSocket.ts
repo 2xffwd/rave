@@ -10,6 +10,7 @@ import { applyChatEvent, isChatEvent } from "@/hooks/useChat";
 import { applyBoardUpdate, showTaskNotify, type BoardUpdateEvent, type TaskNotifyEvent } from "@/hooks/useBoards";
 import { applyJobProgress } from "@/hooks/useTagJobs";
 import { applyFilesChanged, type FilesChangedEvent } from "@/hooks/useFiles";
+import { applyNotebookChanged, type NotebookChangedEvent } from "@/hooks/useNotebook";
 import { sentFolderName } from "@/lib/folders";
 import type { TagJob } from "@/types/generated/TagJob";
 import { INITIAL_LIVE_PROBE, LIVE_OPEN_TIMEOUT_MS, nextLiveProbe, type LiveEvent } from "@/lib/liveUpdates";
@@ -35,7 +36,7 @@ export interface MailEvent {
 
 interface WebSocketMessage {
   accountId: string;
-  event: MailEvent | ChatWsEvent | BoardUpdateEvent | TaskNotifyEvent | FilesChangedEvent;
+  event: MailEvent | ChatWsEvent | BoardUpdateEvent | TaskNotifyEvent | FilesChangedEvent | NotebookChangedEvent;
 }
 
 /** Hidden for at least this long, the page may have missed pushed events. */
@@ -190,6 +191,11 @@ export function useWebSocket(onEvent?: (event: MailEvent) => void) {
           // Files changed (here or on another device): their lists load again.
           if (mailEvent.type === "FilesChanged") {
             applyFilesChanged(queryClient);
+            return;
+          }
+          // Notes changed (here, on another device, by an agent or an import): what is shown loads again.
+          if (mailEvent.type === "NotebookChanged") {
+            applyNotebookChanged(queryClient);
             return;
           }
 

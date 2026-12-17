@@ -293,3 +293,36 @@ async fn settings_learn_when_the_key_no_longer_works() {
     let (_, body) = e.json("GET", "/api/files/sources/immich/account", None).await;
     assert!(body["problem"].is_null(), "{body}");
 }
+
+/// Notes: *Insert image → From Immich* has the server fetch the photo into
+/// the note's attachments (the browser never sends it again).
+#[tokio::test]
+async fn a_photo_is_attached_to_a_note_by_the_server() {
+    let mock = Mock::default();
+    *mock.original.lock().unwrap() = picture();
+    let base = serve(mock.clone()).await;
+    let e = env(true);
+    let (status, note) = e.json("POST", "/api/notebook/notes", Some(json!({ "title": "Trip", "body": "" }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{note}");
+    let id = note["id"].as_str().unwrap().to_string();
+    let uri = format!("/api/notebook/notes/{id}/attachments/from");
+    let (status, body) = e.json("POST", &uri, Some(json!({ "immich_asset_id": BEACH }))).await;
+    assert_eq!((status, code(&body)), (StatusCode::NOT_FOUND, "IMMICH_NOT_CONNECTED"));
+
+    assert_eq!(e.connect(&base, KEY).await.0, StatusCode::OK);
+    let (status, a) = e.json("POST", &uri, Some(json!({ "immich_asset_id": BEACH }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{a}");
+    assert_eq!((a["name"].as_str(), a["mime"].as_str()), (Some("beach.jpg"), Some("image/jpeg")));
+    let (status, _, bytes) = e.raw("GET", &format!("/api/notebook/attachments/{}", a["id"].as_str().unwrap()), &[], Body::empty()).await;
+    assert_eq!((status, bytes), (StatusCode::OK, picture()));
+    // Not a UUID, or not there.
+    let (status, _) = e.json("POST", &uri, Some(json!({ "immich_asset_id": "../server" }))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = e.json("POST", &uri, Some(json!({ "immich_asset_id": MISSING }))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // A key that may not download: the original is refused.
+    assert_eq!(e.connect(&base, VIEW_KEY).await.0, StatusCode::OK);
+    let (status, body) = e.json("POST", &uri, Some(json!({ "immich_asset_id": BEACH }))).await;
+    assert_eq!((status, code(&body)), (StatusCode::FORBIDDEN, "IMMICH_PERMISSION"), "{body}");
+}

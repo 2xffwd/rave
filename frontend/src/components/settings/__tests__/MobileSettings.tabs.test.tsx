@@ -15,6 +15,7 @@ vi.mock("@/hooks/useDisplayPreferences", async (importOriginal) => ({
 const chat = vi.hoisted(() => ({ connected: true }));
 vi.mock("@/hooks/useChat", () => ({ useChatConnected: () => chat.connected }));
 vi.mock("@/hooks/useFiles", () => ({ useFilesEnabled: () => true }));
+vi.mock("@/hooks/useNotebook", () => ({ useNotebookEnabled: () => false }));
 
 const tabsList = () => screen.getByRole("list", { name: "Tabs" });
 const rowNames = () => within(tabsList()).getAllByRole("checkbox").map((c) => c.textContent);

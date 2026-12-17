@@ -578,9 +578,10 @@ fn cut(s: &str, max: usize) -> String {
 }
 
 /// Arguments the audit log keeps only as their length: a mail's text
-/// (`body`, `html`), an inline file's `base64`, a text file's or comment's
-/// `text`, `content`, and an event's or task's `description`.
-const LENGTH_ONLY: &[&str] = &["body", "html", "base64", "text", "content", "description"];
+/// (`body`, `html`), an inline file's `base64`, a text file's, comment's or
+/// note's `text`, `content`, an event's or task's `description`, and what an
+/// agent adds to a note (`append`).
+const LENGTH_ONLY: &[&str] = &["body", "html", "base64", "text", "content", "description", "append"];
 
 /// The arguments for the audit log: strings cut short, texts
 /// ([`LENGTH_ONLY`]) only as their length, nothing nested deeper than two
@@ -716,7 +717,7 @@ async fn run_checked(services: &AppServices, token: &VerifiedToken, def: &'stati
         .into());
     }
     if !tools::offered(def, &services.config) {
-        return Err(tools::NOT_OFFERED_FILES.into());
+        return Err(if def.scope.starts_with("notes.") { tools::NOT_OFFERED_NOTES } else { tools::NOT_OFFERED_FILES }.into());
     }
     if suspended(services, &token.user_hash).await {
         return Err(SUSPENDED.into());
@@ -838,6 +839,9 @@ mod unit_tests {
         let s = summarize_args(&json!({ "name": "notes.md", "text": "Private notes", "description": "Doctor at 9", "content": "x" }));
         assert!(!s.contains("Private") && !s.contains("Doctor"), "{s}");
         assert!(s.contains("[13 chars]") && s.contains("[11 chars]") && s.contains("notes.md"), "{s}");
+        // What an agent adds to a note.
+        let s = summarize_args(&json!({ "note_id": "abc123DEF456", "append": "Private diary entry" }));
+        assert!(!s.contains("diary") && s.contains("[19 chars]") && s.contains("abc123DEF456"), "{s}");
     }
 
     #[test]

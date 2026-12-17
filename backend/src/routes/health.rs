@@ -132,6 +132,10 @@ pub fn capabilities(config: &AppConfig, fetch: bool, office_preview: bool) -> Ve
     if config.files_enabled && !config.demo.mode {
         capabilities.push("files_webdav");
     }
+    // Notes (NOTES_ENABLED, on by default): the notebook; not in the demo.
+    if config.notebook_on() {
+        capabilities.push("notebook");
+    }
     // The editors (OFFICE_EDITOR_URL, beta): Edit in Files.
     if config.office_editor().is_some() {
         capabilities.push("office_editor");
@@ -195,6 +199,17 @@ mod tests {
         assert!(!super::capabilities(&config, false, false).contains(&"files"));
         config.files_enabled = true;
         assert!(super::capabilities(&config, false, false).contains(&"files"));
+    }
+
+    #[test]
+    fn notebook_is_a_capability_unless_off_or_the_demo() {
+        let mut config: crate::config::AppConfig = figment::Figment::new().extract().unwrap();
+        assert!(super::capabilities(&config, false, false).contains(&"notebook"), "on by default");
+        config.notes_enabled = false;
+        assert!(!super::capabilities(&config, false, false).contains(&"notebook"));
+        config.notes_enabled = true;
+        config.demo.mode = true;
+        assert!(!super::capabilities(&config, false, false).contains(&"notebook"), "not in the demo");
     }
 
     #[test]
@@ -351,6 +366,7 @@ mod tests {
             files_public_links: true,
             files_public_link_max_days: 0,
             files_sharing: true,
+            notes_enabled: true,
             server_search: "auto".into(),
             body_cache_days: "30".into(),
             body_cache_recent_open_days: 14,
@@ -466,6 +482,8 @@ mod tests {
         // PSD previews come from the picture's composite in every build.
         expected.push("psd_preview");
         expected.push("jp2_preview");
+        // Notes, on by default.
+        expected.push("notebook");
         expected.extend(["calendar_subscriptions", "calendar_caldav", "mcp", "webhooks"]);
         assert_eq!(json["capabilities"], serde_json::json!(expected));
         // Not in the demo: subscriptions fetch from other servers.

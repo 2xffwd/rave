@@ -60,6 +60,8 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   apiDownload,
 }));
 vi.mock("@/hooks/useExportMbox", () => ({ useExportMbox: () => exportMbox }));
+// Notes' Save as note: not part of these tests (it reads the server's capabilities).
+vi.mock("@/components/notebook/NoteFromMail", () => ({ useNoteFromMail: () => ({ actions: null, dialog: null }) }));
 vi.mock("@/components/shared/DemoLocked", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/shared/DemoLocked")>()),
   useDemo: () => false,
