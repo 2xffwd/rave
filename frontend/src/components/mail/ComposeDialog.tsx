@@ -314,6 +314,19 @@ export function ComposeDialog() {
     }
   }, [isOpen, fromIdentityId, identities, setFromIdentityId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A reply opens with the identity it is answered from (the address the mail
+  // came to), so the effect above does not run: that identity's signature goes in once.
+  const replySignaturePending = useComposeStore((s) => s.replySignaturePending);
+  useEffect(() => {
+    if (!isOpen || !replySignaturePending || fromIdentityId === null || !identities) return;
+    useComposeStore.setState({ replySignaturePending: false });
+    const identity = identities.find((i) => i.id === fromIdentityId);
+    if (identity?.signature_html && signatureEnabled) {
+      setSignatureHtml(identity.signature_html);
+      setField("body", injectSignature(body, identity.signature_html, isHtml));
+    }
+  }, [isOpen, replySignaturePending, fromIdentityId, identities]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Auto-focus: body editor for replies/forwards (To is pre-filled), To field for new messages
   useEffect(() => {
     if (isOpen) {

@@ -82,6 +82,8 @@ interface ComposeState {
   fromIdentityId: number | null;
   /** A reopened draft's From address, until compose has picked its identity. */
   draftFrom: string | null;
+  /** A reply just opened with the identity it is answered from: compose puts that identity's signature in once. */
+  replySignaturePending: boolean;
   isHtml: boolean;
   signatureHtml: string;
   signatureEnabled: boolean;
@@ -234,6 +236,7 @@ const initialState = {
   showBcc: false,
   attachments: [] as ComposeAttachment[],
   fromIdentityId: null as number | null,
+  replySignaturePending: false,
   draftFrom: null as string | null,
   isHtml: true,
   signatureHtml: "",
@@ -267,6 +270,7 @@ export const useComposeStore = create<ComposeState>((set) => ({
       references: params.references,
       showCc: params.cc.length > 0,
       fromIdentityId: params.fromIdentityId ?? null,
+      replySignaturePending: params.fromIdentityId != null,
       isHtml: params.isHtml ?? true,
     }),
 
