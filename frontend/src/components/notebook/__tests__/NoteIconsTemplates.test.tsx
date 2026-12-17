@@ -10,7 +10,10 @@ import { NotesPanel } from "../NotesPanel";
 import { NoteTree } from "../NoteTree";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
-vi.mock("@/lib/mermaid", () => ({ renderMermaid: vi.fn(async () => "<svg></svg>") }));
+vi.mock("@/lib/mermaid", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/mermaid")>()),
+  renderMermaid: vi.fn(async () => "<svg></svg>"),
+}));
 vi.mock("@/hooks/useIsMobile", () => ({ useIsMobile: () => false }));
 // The real picker loads every emoji; one to pick is enough here.
 vi.mock("@/components/mail/EmojiPicker", () => ({

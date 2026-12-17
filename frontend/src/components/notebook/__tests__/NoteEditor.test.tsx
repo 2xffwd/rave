@@ -13,7 +13,10 @@ beforeAll(() => {
 
 const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }));
 vi.mock("sonner", () => ({ toast: toasts }));
-vi.mock("@/lib/mermaid", () => ({ renderMermaid: vi.fn(async () => "<svg></svg>") }));
+vi.mock("@/lib/mermaid", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/mermaid")>()),
+  renderMermaid: vi.fn(async () => "<svg></svg>"),
+}));
 
 /** The server: the note as first read, a 409 on the first save, a newer version after it. */
 function conflictServer() {

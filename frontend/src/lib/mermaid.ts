@@ -22,6 +22,25 @@ function loadMermaid(): Promise<Mermaid> {
 
 let counter = 0;
 
+/** Whether the app is in dark mode now (the `dark` class on <html>). */
+export const isDarkNow = () => typeof document !== "undefined" && document.documentElement.classList.contains("dark");
+
+/**
+ * Calls `onChange` when the app switches between light and dark: a diagram is
+ * drawn in the theme's colours and must be drawn again. Returns the unsubscribe.
+ */
+export function onThemeChange(onChange: () => void): () => void {
+  if (typeof document === "undefined" || typeof MutationObserver === "undefined") return () => {};
+  let dark = isDarkNow();
+  const observer = new MutationObserver(() => {
+    if (isDarkNow() === dark) return;
+    dark = isDarkNow();
+    onChange();
+  });
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  return () => observer.disconnect();
+}
+
 /** A diagram's source as safe SVG markup; throws when Mermaid cannot read it. */
 export async function renderMermaid(source: string, dark: boolean): Promise<string> {
   const mermaid = await loadMermaid();

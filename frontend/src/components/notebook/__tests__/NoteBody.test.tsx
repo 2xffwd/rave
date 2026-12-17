@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import { NoteBody } from "../NoteBody";
 
 const mermaid = vi.hoisted(() => ({ renderMermaid: vi.fn() }));
-vi.mock("@/lib/mermaid", () => mermaid);
+vi.mock("@/lib/mermaid", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/mermaid")>()),
+  ...mermaid,
+}));
 const api = vi.hoisted(() => ({ apiGet: vi.fn() }));
 vi.mock("@/lib/api", async (orig) => ({ ...(await orig<typeof import("@/lib/api")>()), apiGet: api.apiGet }));
 
@@ -56,6 +59,21 @@ describe("Notes → a note's text as shown", () => {
     fireEvent.click(screen.getByText("those"));
     await waitFor(() => expect(onOpenNote).toHaveBeenCalledWith("xyz789XYZ789", "here"));
     expect(api.apiGet).toHaveBeenCalledWith("/notebook/titles");
+  });
+
+  it("draws a diagram again in the new colours when the app switches light/dark", async () => {
+    mermaid.renderMermaid.mockReset();
+    mermaid.renderMermaid.mockImplementation(async (_source: string, dark: boolean) => `<svg><text>${dark ? "dark" : "light"}</text></svg>`);
+    document.documentElement.classList.add("dark");
+    try {
+      render(<NoteBody markdown={"```mermaid\ngraph TD; A-->B\n```"} onOpenNote={() => {}} />);
+      await waitFor(() => expect(screen.getByTestId("note-mermaid").textContent).toBe("dark"));
+      document.documentElement.classList.remove("dark");
+      await waitFor(() => expect(screen.getByTestId("note-mermaid").textContent).toBe("light"));
+      expect(mermaid.renderMermaid).toHaveBeenLastCalledWith("graph TD; A-->B", false);
+    } finally {
+      document.documentElement.classList.remove("dark");
+    }
   });
 
   it("draws a mermaid block as a diagram, read-only, and shows the source when it cannot", async () => {

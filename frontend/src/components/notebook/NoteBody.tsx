@@ -1,35 +1,36 @@
 "use client";
 
-import { useEffect, useMemo, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { findWikiLinkNote } from "@/hooks/useNotebook";
 import { errorMessage } from "@/lib/apiErrors";
 import { attachmentIdOfUrl, noteBlocks } from "@/lib/notebook";
 import { openMailLink } from "@/lib/notesCapture";
-import { renderMermaid } from "@/lib/mermaid";
+import { isDarkNow, onThemeChange, renderMermaid } from "@/lib/mermaid";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { openHowFromEvent, type OpenHow } from "./noteOpen";
 import type { NoteFileTarget } from "./NoteFiles";
 
-const isDark = () => typeof document !== "undefined" && document.documentElement.classList.contains("dark");
 
 /** A ```mermaid block drawn as its diagram (read-only); its source while it loads, or when it cannot be read. */
 export function MermaidBlock({ source }: { source: string }) {
   const t = useTranslations("notes");
   const [state, setState] = useState<{ source: string; svg?: string; error?: boolean } | null>(null);
+  // Drawn in the theme's colours: drawn again when the app switches light/dark.
+  const dark = useSyncExternalStore(onThemeChange, isDarkNow, () => false);
 
   useEffect(() => {
     let live = true;
-    renderMermaid(source, isDark()).then(
+    renderMermaid(source, dark).then(
       (svg) => live && setState({ source, svg }),
       () => live && setState({ source, error: true }),
     );
     return () => {
       live = false;
     };
-  }, [source]);
+  }, [source, dark]);
 
   const done = state?.source === source ? state : null;
   // One object per drawing: React 19 writes the HTML again for a new object, dropping a selection in it.

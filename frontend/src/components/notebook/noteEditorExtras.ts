@@ -9,7 +9,7 @@ import CodeBlock from "@tiptap/extension-code-block";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, Selection, TextSelection, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
-import { renderMermaid } from "@/lib/mermaid";
+import { isDarkNow, onThemeChange, renderMermaid } from "@/lib/mermaid";
 
 /** What a link in a note points at: an address (`note:<id>`, a web address …) or a `[[Title]]`. */
 export type LinkTarget = { href: string } | { wiki: string };
@@ -107,8 +107,6 @@ export interface MermaidLabels {
   diagram: string;
 }
 
-const isDark = () => typeof document !== "undefined" && document.documentElement.classList.contains("dark");
-
 /**
  * The code block, with Mermaid blocks (```mermaid) drawn as their diagram
  * below an editable source that is hidden until asked for (and shown while
@@ -178,7 +176,7 @@ export const MermaidCodeBlock = CodeBlock.extend<{ labels: MermaidLabels } & Rec
           paint();
           return;
         }
-        renderMermaid(text, isDark()).then(
+        renderMermaid(text, isDarkNow()).then(
           (svg) => {
             if (mine !== drawn) return;
             failed = false;
@@ -195,6 +193,12 @@ export const MermaidCodeBlock = CodeBlock.extend<{ labels: MermaidLabels } & Rec
       };
       paint();
       draw(node.textContent);
+      // Drawn in the theme's colours: drawn again when the app switches light/dark.
+      const stopTheme = onThemeChange(() => {
+        const again = source;
+        source = "";
+        draw(again);
+      });
       let timer: ReturnType<typeof setTimeout> | undefined;
       return {
         dom,
@@ -207,7 +211,10 @@ export const MermaidCodeBlock = CodeBlock.extend<{ labels: MermaidLabels } & Rec
         },
         ignoreMutation: (m) => !code.contains(m.target),
         stopEvent: (e) => bar.contains(e.target as Node) || figure.contains(e.target as Node),
-        destroy: () => clearTimeout(timer),
+        destroy: () => {
+          clearTimeout(timer);
+          stopTheme();
+        },
       };
     };
   },

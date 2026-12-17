@@ -10,7 +10,10 @@ import type { CalendarEvent } from "@/types/calendar";
 import { NotesPanel } from "../NotesPanel";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
-vi.mock("@/lib/mermaid", () => ({ renderMermaid: vi.fn(async () => "<svg></svg>") }));
+vi.mock("@/lib/mermaid", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/mermaid")>()),
+  renderMermaid: vi.fn(async () => "<svg></svg>"),
+}));
 vi.mock("@/hooks/useIsMobile", () => ({ useIsMobile: () => false }));
 
 const ev = (id: string, title: string, start: string, end: string, extra: Partial<CalendarEvent> = {}) =>

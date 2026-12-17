@@ -7,7 +7,10 @@ import { NotePane } from "../NoteEditor";
 import { filterSlashItems, slashKey, type SlashItem } from "../noteSlashMenu";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
-vi.mock("@/lib/mermaid", () => ({ renderMermaid: vi.fn(async () => "<svg></svg>") }));
+vi.mock("@/lib/mermaid", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/mermaid")>()),
+  renderMermaid: vi.fn(async () => "<svg></svg>"),
+}));
 
 // jsdom has no layout; ProseMirror asks for rects when scrolling the cursor into view.
 beforeAll(() => {

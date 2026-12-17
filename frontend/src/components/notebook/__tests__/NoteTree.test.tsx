@@ -5,7 +5,10 @@ import { child, json, stubNotebookServer, type Call } from "@/test/notebookServe
 import { NoteTree } from "../NoteTree";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
-vi.mock("@/lib/mermaid", () => ({ renderMermaid: vi.fn(async () => "<svg></svg>") }));
+vi.mock("@/lib/mermaid", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/mermaid")>()),
+  renderMermaid: vi.fn(async () => "<svg></svg>"),
+}));
 
 const TOP = [
   child({ entry_id: 1, note_id: "nA", title: "Alpha", position: 0 }),
