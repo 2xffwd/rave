@@ -203,7 +203,7 @@ pub fn strip_theme_colours(body: &str) -> Cow<'_, str> {
     let bytes = body.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] != b'<' || in_ranges(&code, i) || (i > 0 && bytes[i - 1] == b'\\') {
+        if bytes[i] != b'<' || in_ranges(&code, i) || escaped(bytes, i) {
             i += 1;
             continue;
         }
@@ -270,11 +270,44 @@ pub fn strip_theme_colours(body: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
+/// Whether byte `i` is escaped: an odd number of backslashes right before it
+/// (`\\<b>` is an escaped backslash and then a tag).
+fn escaped(bytes: &[u8], i: usize) -> bool {
+    bytes[..i].iter().rev().take_while(|b| **b == b'\\').count() % 2 == 1
+}
+
 /// Whether a link target is one we keep in `<a href>`.
 pub fn href_ok(v: &str) -> bool {
     let v = v.trim();
     let lower = v.to_ascii_lowercase();
-    ["http://", "https://", "mailto:", "note:", "attachment:", "files:", "#"].iter().any(|p| lower.starts_with(p)) && !v.chars().any(|c| c.is_control())
+    if v.chars().any(|c| c.is_control()) {
+        return false;
+    }
+    if lower.starts_with("mid:") {
+        return mid_ok(v);
+    }
+    ["http://", "https://", "mailto:", "note:", "attachment:", "files:", "#"].iter().any(|p| lower.starts_with(p))
+}
+
+/// A link to a mail as [`super::capture::mid_link`] writes it: `mid:` and
+/// the Message-ID with every other byte percent-encoded, naming a real id.
+fn mid_ok(v: &str) -> bool {
+    let Some(rest) = v.strip_prefix("mid:") else { return false };
+    let b = rest.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            if !(i + 2 < b.len() && b[i + 1].is_ascii_hexdigit() && b[i + 2].is_ascii_hexdigit()) {
+                return false;
+            }
+            i += 3;
+        } else if b[i].is_ascii_alphanumeric() || b"@.-_~!$&'*+=".contains(&b[i]) {
+            i += 1;
+        } else {
+            return false;
+        }
+    }
+    super::capture::message_id_of_link(v).is_some()
 }
 
 fn escape_attr(v: &str) -> String {
@@ -419,7 +452,7 @@ pub fn sanitize(body: &str) -> Cow<'_, str> {
     let bytes = body.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] != b'<' || in_ranges(&code, i) || (i > 0 && bytes[i - 1] == b'\\') {
+        if bytes[i] != b'<' || in_ranges(&code, i) || escaped(bytes, i) {
             i += 1;
             continue;
         }
@@ -496,6 +529,39 @@ mod tests {
         assert_eq!(sanitize("<img/src=x onerror=alert(1)>"), "&lt;img/src=x onerror=alert(1)>");
         assert_eq!(sanitize("<a:b onclick=alert(1)>"), "&lt;a:b onclick=alert(1)>");
         assert_eq!(sanitize("x<y"), "x&lt;y");
+    }
+
+    #[test]
+    fn code_in_quotes_lists_and_indented_blocks_is_kept() {
+        for body in [
+            "> ```html\n> <div onclick=\"x\">\n> ```\n",
+            "- item\n\n  ```\n  <div>\n  ```\n",
+            "Text\n\n    <div> in indented code\n",
+            "1. step\n\n       <b onclick=x>\n",
+        ] {
+            assert_eq!(sanitize(body), body, "{body}");
+        }
+    }
+
+    #[test]
+    fn no_way_around_by_spans_or_backslashes() {
+        // A code span ends at a blank line: the tag between is no code.
+        assert_eq!(sanitize("`a\n\n<img src=x onerror=alert(1)>\n\n`b"), "`a\n\n&lt;img src=x onerror=alert(1)>\n\n`b");
+        // `\\` is a backslash: the tag after it is a tag.
+        assert_eq!(sanitize("x \\\\<img src=x onerror=alert(1)>"), "x \\\\&lt;img src=x onerror=alert(1)>");
+        assert_eq!(sanitize("x \\\\\\<img>"), "x \\\\\\<img>");
+    }
+
+    #[test]
+    fn mail_links_are_kept_when_well_formed() {
+        assert_eq!(sanitize("<a href=\"mid:abc%2F1@mail.example.com\">m</a>"), "<a href=\"mid:abc%2F1@mail.example.com\">m</a>");
+        assert!(href_ok("mid:a.b-c_d~e!f$g&h'i*j+k=l@x"));
+        assert!(!href_ok("mid:"));
+        assert!(!href_ok("mid:a b@x"));
+        assert!(!href_ok("mid:a%2@x"));
+        assert!(!href_ok("mid:a%0Ab"));
+        assert!(!href_ok("mid:a\"onclick=x"));
+        assert_eq!(sanitize("<a href=\"mid:javascript:alert(1)\">m</a>"), "<a>m</a>");
     }
 
     #[test]

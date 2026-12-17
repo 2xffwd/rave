@@ -19,8 +19,10 @@ use crate::routes;
 
 /// Most characters of a body per get_note call.
 pub(super) const MAX_BODY_CHARS: usize = 100_000;
-/// Most children or search results per call.
+/// Most children per list_notes call.
 const MAX_ITEMS: usize = 200;
+/// Children per list_notes call when the agent gives no limit.
+const DEFAULT_ITEMS: usize = 100;
 /// Longest text an agent writes at once.
 const MAX_WRITE: usize = 512 * 1024;
 
@@ -35,10 +37,12 @@ pub(super) const LIST: ToolDef = ToolDef {
     description: "List the notes below a note in the user's notebook (Rave's Notes: a tree of Markdown notes where a \
 note can sit in several places), in their order; without parent_id the notes at the top. Rows: id, title, icon (an emoji, when \
 the note has one), kind (text or code), children (how many notes are below it), places (more than 1: the same note is \
-also elsewhere), modified, tags, template (true: the user uses it as a template). Use get_note to read one.",
+also elsewhere), modified, tags, template (true: the user uses it as a template). A page at a time: total is how many there are, and more (true) with next_offset says to call again for the rest. Use get_note to read one.",
     schema: || {
         json!({ "type": "object", "properties": {
-            "parent_id": { "type": "string", "description": "The note whose children to list; none: the top" }
+            "parent_id": { "type": "string", "description": "The note whose children to list; none: the top" },
+            "limit": { "type": "integer", "minimum": 1, "maximum": MAX_ITEMS, "default": DEFAULT_ITEMS },
+            "offset": { "type": "integer", "minimum": 0, "default": 0 }
         } })
     },
 };
@@ -143,9 +147,9 @@ pub(super) const ADD_TO_DAY: ToolDef = ToolDef {
     scope: SCOPE_NOTES_WRITE,
     needs_login: false,
     read_only: false,
-    description: "Add Markdown text at the end of the journal's note for a day (date YYYY-MM-DD, default today on the \
-server), making the day note (and its year and month notes) when there is none. Good for a daily summary. Only when the \
-user has asked for it.",
+    description: "Add Markdown text at the end of the journal's note for a day (date YYYY-MM-DD, default today in the \
+user's time zone), making the day note (and its year and month notes) when there is none. Good for a daily summary. Only \
+when the user has asked for it.",
     schema: || {
         json!({ "type": "object", "properties": {
             "date": { "type": "string", "description": "YYYY-MM-DD; none: today" },
@@ -199,6 +203,17 @@ fn visible(c: &rusqlite::Connection, hidden: &HashSet<String>, id: &str) -> ndb:
     ndb::get_live(c, id)
 }
 
+/// A route's failure as the agent sees it: Rave's own reason for a refusal,
+/// but no internal error's text (as [`super::answer`] does).
+fn route_error(e: crate::error::AppError) -> ToolError {
+    let status = e.status_code();
+    if status.is_server_error() && status.as_u16() != 503 {
+        tracing::warn!(error = %e, "MCP notes tool: route failed");
+        return ToolError::from("Rave could not do this (internal error)");
+    }
+    ToolError::from(e.to_string())
+}
+
 fn check_text(t: &str) -> Result<(), ToolError> {
     if t.len() > MAX_WRITE {
         return Err(format!("The text is too long (at most {} KB at once)", MAX_WRITE / 1024).into());
@@ -213,20 +228,25 @@ fn check_text(t: &str) -> Result<(), ToolError> {
 #[derive(Deserialize)]
 pub(super) struct ListArgs {
     parent_id: Option<String>,
+    limit: Option<usize>,
+    offset: Option<usize>,
 }
 
 pub(super) async fn list_notes(ctx: &ToolCtx, a: ListArgs) -> Result<ToolOutput, ToolError> {
     let parent = a.parent_id.filter(|p| !p.trim().is_empty() && p != "root");
-    let rows = notes_db(ctx, move |c, hidden| {
+    let (offset, limit) = (a.offset.unwrap_or(0), a.limit.unwrap_or(DEFAULT_ITEMS).clamp(1, MAX_ITEMS));
+    let (rows, total) = notes_db(ctx, move |c, hidden| {
         if let Some(p) = &parent {
             visible(c, hidden, p)?;
         }
-        let kids: Vec<ndb::Child> = ndb::children(c, parent.as_deref())?.into_iter().filter(|k| !hidden.contains(&k.note.id)).take(MAX_ITEMS).collect();
+        let all: Vec<ndb::Child> = ndb::children(c, parent.as_deref())?.into_iter().filter(|k| !hidden.contains(&k.note.id)).collect();
+        let total = all.len();
+        let kids: Vec<ndb::Child> = all.into_iter().skip(offset).take(limit).collect();
         let ids: Vec<String> = kids.iter().map(|k| k.note.id.clone()).collect();
         let mut tags = ndb::tags_of(c, &ids)?;
         let mut icons = ndb::icons_of(c, &ids)?;
         let templates: HashSet<String> = ndb::templates(c)?.into_iter().map(|(n, _)| n.id).collect();
-        Ok(kids
+        let rows = kids
             .into_iter()
             .map(|k| {
                 let t: Vec<String> = tags.remove(&k.note.id).unwrap_or_default().into_iter().map(|t| t.name).collect();
@@ -239,11 +259,18 @@ pub(super) async fn list_notes(ctx: &ToolCtx, a: ListArgs) -> Result<ToolOutput,
                 }
                 v
             })
-            .collect::<Vec<_>>())
+            .collect::<Vec<_>>();
+        Ok((rows, total))
     })
     .await?;
-    let n = rows.len() as i64;
-    Ok(ToolOutput { text: untrusted(&format!("{n} notes:"), &json!(rows)), count: Some(n), detail: None })
+    let n = rows.len();
+    // Never cut silently: the agent is told there is more and where it goes on.
+    let mut data = json!({ "notes": rows, "total": total, "offset": offset, "more": offset + n < total });
+    if offset + n < total {
+        data["next_offset"] = json!(offset + n);
+    }
+    let summary = if offset + n < total { format!("{n} of {total} notes (more: call again with offset {}):", offset + n) } else { format!("{n} of {total} notes:") };
+    Ok(ToolOutput { text: untrusted(&summary, &data), count: Some(n as i64), detail: None })
 }
 
 #[derive(Deserialize)]
@@ -397,7 +424,7 @@ pub(super) async fn create_note(ctx: &ToolCtx, a: CreateArgs) -> Result<ToolOutp
     }
     let tags = tag_ids(ctx, a.tags).await?;
     let body = routes::notebook::CreateNoteBody { parent_id: parent, title: a.title, body: Some(text), tags: Some(tags), template_id: template, ..Default::default() };
-    let d = routes::notebook::create_note(&ctx.services, &ctx.session, body, by(ctx)).await.map_err(|e| ToolError::from(e.to_string()))?;
+    let d = routes::notebook::create_note(&ctx.services, &ctx.session, body, by(ctx)).await.map_err(route_error)?;
     let v = json!({ "id": d.id, "title": d.title, "etag": d.etag, "places": d.places.iter().map(|p| p.path.iter().map(|c| c.title.clone()).collect::<Vec<_>>().join(" / ")).collect::<Vec<_>>() });
     Ok(ToolOutput { text: untrusted("Note created:", &v), count: Some(1), detail: Some(json!({ "note_id": d.id })) })
 }
@@ -489,24 +516,38 @@ pub(super) async fn add_to_day_note(ctx: &ToolCtx, a: AddDayArgs) -> Result<Tool
     if a.text.trim().is_empty() {
         return Err("Give some text".into());
     }
-    let date = a.date.filter(|d| !d.trim().is_empty()).unwrap_or_else(|| chrono::Local::now().format("%Y-%m-%d").to_string());
-    let d = date.clone();
-    // The journal hidden from agents: as if there were none to write to.
-    let exists = notes_db(ctx, move |c, hidden| {
+    let date = match a.date.filter(|d| !d.trim().is_empty()) {
+        Some(d) => d,
+        // The user's today (the calendar's time zone), not the server's.
+        None => chrono::Utc::now().with_timezone(&super::user_zone(ctx, None).await?).format("%Y-%m-%d").to_string(),
+    };
+    let (who, d, text) = (by(ctx), date.clone(), a.text);
+    // All in one go on the user's database, so what is checked is what is written.
+    let n = notes_db(ctx, move |c, hidden| {
         ndb::parse_date(&d)?;
+        // The journal (or the year or month) hidden from agents: as if there
+        // were nothing to write to.
         if ndb::journal_root_id(c)?.is_some_and(|j| hidden.contains(&j)) {
-            return Err(NotebookError::NotFound);
+            return Err(NotebookError::Invalid("The user's journal is hidden from agents"));
         }
-        Ok(ndb::day_note(c, &d)?.map(|n| (n.id.clone(), hidden.contains(&n.id))))
+        for key in [&d[..4], &d[..7], &d[..]] {
+            if ndb::date_key_note(c, key)?.is_some_and(|id| hidden.contains(&id)) {
+                return Err(NotebookError::Invalid("The note of that day (or its month or year) is hidden from agents"));
+            }
+        }
+        // A new day note is a copy of the day template, unless something of
+        // it is hidden from agents: then a plain one, so nothing hidden is
+        // copied where the agent sees it.
+        let template_ok = match ndb::day_template(c)? {
+            Some(t) => !hidden.contains(&t) && !ndb::subtree(c, &t)?.iter().any(|id| hidden.contains(id)),
+            None => true,
+        };
+        let (day, _) = ndb::day_note_or_create_with(c, &d, routes::notebook::JOURNAL, &who, crate::notebook::now(), template_ok)?;
+        // Looked at again as it is now, before writing to it.
+        visible(c, &ndb::hidden_ids(c)?, &day.id)?;
+        ndb::append(c, &day.id, text.trim_end(), &who, Some("agent"), crate::notebook::now())
     })
-    .await
-    .map_err(|e| if e.message == NOT_FOUND { ToolError::from("The user's journal is hidden from agents") } else { e })?;
-    if exists.as_ref().is_some_and(|(_, h)| *h) {
-        return Err("The note of that day is hidden from agents".into());
-    }
-    let (day, _) = routes::notebook::day_note(&ctx.services, &ctx.session, date.clone(), None, by(ctx)).await.map_err(|e| ToolError::from(e.to_string()))?;
-    let (who, id, text) = (by(ctx), day.id.clone(), a.text);
-    let n = notes_db(ctx, move |c, _| ndb::append(c, &id, text.trim_end(), &who, Some("agent"), crate::notebook::now())).await?;
+    .await?;
     routes::notebook::publish(&ctx.services, &ctx.session, vec![n.id.clone()]).await;
     let v = json!({ "id": n.id, "title": n.title, "date": date, "etag": n.etag });
     Ok(ToolOutput { text: untrusted("Added to the day's note:", &v), count: Some(1), detail: Some(json!({ "note_id": n.id })) })
@@ -514,7 +555,14 @@ pub(super) async fn add_to_day_note(ctx: &ToolCtx, a: AddDayArgs) -> Result<Tool
 
 #[cfg(test)]
 mod tests {
-    use super::is_cut_text;
+    use super::{is_cut_text, route_error};
+    use crate::error::AppError;
+
+    #[test]
+    fn internal_errors_are_not_shown_to_agents() {
+        assert_eq!(route_error(AppError::InternalError("disk /srv/x failed".into())).message, "Rave could not do this (internal error)");
+        assert!(route_error(AppError::BadRequest("Title too long".into())).message.contains("Title too long"));
+    }
 
     #[test]
     fn cut_text_is_recognised() {

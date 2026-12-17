@@ -246,6 +246,9 @@ fn escape_text(s: &str) -> String {
                 out.push('\\');
                 out.push(c);
             }
+            // `~~~` opens a code block like ```` ``` ```` (whose backticks are
+            // escaped above): the first `~` of such a run is escaped.
+            '~' if (i == 0 || chars[i - 1] != '~') && chars[i..].iter().take_while(|c| **c == '~').count() >= 3 => out.push_str("\\~"),
             '\u{a0}' => out.push(' '),
             _ => out.push(c),
         }
@@ -360,7 +363,17 @@ impl Writer<'_> {
     fn inline(&mut self, nodes: &[Node], html: bool) -> String {
         let mut out = String::new();
         for n in nodes {
-            out.push_str(&self.inline_one(n, html));
+            let piece = self.inline_one(n, html);
+            // A `!` right before a link makes it a picture (a mail's
+            // `!<a href="https://…/pixel.png">` would load a remote image):
+            // that `!` is text, so it is escaped.
+            if !html && piece.starts_with('[') && out.ends_with('!') {
+                let slashes = out[..out.len() - 1].bytes().rev().take_while(|b| *b == b'\\').count();
+                if slashes % 2 == 0 {
+                    out.insert(out.len() - 1, '\\');
+                }
+            }
+            out.push_str(&piece);
         }
         out
     }
@@ -517,6 +530,9 @@ impl Writer<'_> {
                     .and_then(|c| c.split_whitespace().find_map(|x| x.strip_prefix("language-")))
                     .map(|l| l.trim_start_matches("text-x-").trim_start_matches("text-vnd.").trim_start_matches("application-").to_string())
                     .filter(|l| l != "plaintext" && l != "text-plain" && l != "trilium-auto" && l.bytes().all(|b| b.is_ascii_alphanumeric() || b"+-_#.".contains(&b)))
+                    // A diagram in a mail is kept as its source: someone else
+                    // wrote it, and a note draws a `mermaid` block on its own.
+                    .filter(|l| !(self.mail && l.eq_ignore_ascii_case("mermaid")))
                     .unwrap_or_default();
                 // Verbatim: line breaks as written (also `<br>`), nothing escaped.
                 let text = pre_text(n);
@@ -938,5 +954,30 @@ mod tests {
         // An import's HTML never takes a mail's parts.
         assert_eq!(convert("<img src=\"cid:logo@x.example\" alt=\"L\">", &mut Cids).markdown, "");
         assert_eq!(escape("a *b* [c]\n d_e"), "a \\*b\\* \\[c\\] d_e");
+    }
+
+    #[test]
+    fn tilde_fences_in_text_stay_text() {
+        // A mail's text cannot open a code block (or a diagram) with `~~~`.
+        let c = convert_mail("<p>~~~mermaid<br>graph TD<br>~~~</p><p>a ~~ b ~~~~ c</p>", &mut Plain);
+        assert_eq!(c.markdown, "\\~~~mermaid\\\ngraph TD\\\n\\~~~\n\na ~~ b \\~~~~ c\n");
+        assert_eq!(escape("~~~"), "\\~~~");
+    }
+
+    #[test]
+    fn a_mails_mermaid_code_is_plain_code() {
+        let html = "<pre><code class=\"language-mermaid\">graph TD\nA--&gt;B\n</code></pre>";
+        assert_eq!(convert_mail(html, &mut Plain).markdown, "```\ngraph TD\nA-->B\n```\n");
+        assert_eq!(convert_mail(&html.replace("mermaid", "Mermaid"), &mut Plain).markdown, "```\ngraph TD\nA-->B\n```\n");
+        // An import (Trilium) keeps its diagrams.
+        assert_eq!(md(html), "```mermaid\ngraph TD\nA-->B\n```\n");
+    }
+
+    #[test]
+    fn a_bang_before_a_link_is_no_picture() {
+        let html = "<p>Look!<a href=\"https://t.example/pixel.png\">x</a> <b>!</b><a href=\"https://t.example/a\">y</a></p>";
+        assert_eq!(convert_mail(html, &mut Plain).markdown, "Look\\![x](https://t.example/pixel.png) **!**[y](https://t.example/a)\n");
+        // An escaped backslash before it leaves the `!` to be escaped too.
+        assert_eq!(md("<p>a\\!<a href=\"https://t.example/b\">z</a></p>"), "a\\\\\\![z](https://t.example/b)\n");
     }
 }

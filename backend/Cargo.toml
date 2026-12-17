@@ -50,6 +50,8 @@ uuid = { version = "1", features = ["v4"] }
 tantivy = "0.26"
 ical = "0.11"
 regex = "1.12.3"
+# Where a note's Markdown has code (sanitiser, backlinks); no HTML output.
+pulldown-cmark = { version = "0.13", default-features = false }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 rrule = "0.11"
 chrono-tz = "0.8"
