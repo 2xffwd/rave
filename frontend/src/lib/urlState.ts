@@ -10,6 +10,7 @@
  *   #/tasks[/<listId>[/<taskId>]]
  *   #/chat[/<roomId>[/<eventId>]]   (the event is shown once, not kept in the URL)
  *   #/files[/<folderId>|/recent|/trash|/mail|/search?q=<query>]
+ *   #/notes[/<noteId>|/trash|/search?q=<query>]
  *
  * Folder names are the raw IMAP names, URI-encoded (a "/" in a path becomes %2F).
  * `year` is one year of the archive (archive by year); it is a parameter, not a
@@ -20,8 +21,9 @@
 
 import { normalizeSettingsTab } from "@/lib/settingsRegistry";
 import { parseQuickFilters, type QuickFilter } from "@/lib/quickFilters";
+import { notesPlaceFromPath } from "@/lib/notesPlace";
 
-export type ViewMode = "mail" | "contacts" | "settings" | "calendar" | "tasks" | "chat" | "files";
+export type ViewMode = "mail" | "contacts" | "settings" | "calendar" | "tasks" | "chat" | "files" | "notes";
 
 export interface UrlView {
   viewMode: ViewMode;
@@ -47,6 +49,8 @@ export interface UrlView {
   chatEventId?: string | null;
   /** Files view: the place open (see useUiStore's filesPlace). */
   filesPlace: string | null;
+  /** Notes view: the note open, "trash" or "search:<query>" (see useUiStore's notesPlace). */
+  notesPlace: string | null;
 }
 
 export const DEFAULT_VIEW: UrlView = {
@@ -64,6 +68,7 @@ export const DEFAULT_VIEW: UrlView = {
   chatRoomId: null,
   contactId: null,
   filesPlace: null,
+  notesPlace: null,
 };
 
 export function viewToHash(v: UrlView): string {
@@ -79,6 +84,12 @@ export function viewToHash(v: UrlView): string {
       if (!place) return "#/files";
       if (place.startsWith("search:")) return `#/files/search?q=${encodeURIComponent(place.slice(7))}`;
       return `#/files/${encodeURIComponent(place)}`;
+    }
+    case "notes": {
+      const place = v.notesPlace;
+      if (!place) return "#/notes";
+      if (place.startsWith("search:")) return `#/notes/search?q=${encodeURIComponent(place.slice(7))}`;
+      return `#/notes/${encodeURIComponent(place)}`;
     }
     case "chat":
       return v.chatRoomId ? `#/chat/${encodeURIComponent(v.chatRoomId)}` : "#/chat";
@@ -136,6 +147,8 @@ export function hashToView(hash: string): UrlView | null {
       else if (p !== undefined && /^[1-9]\d{0,15}$/.test(p)) place = p;
       return { ...DEFAULT_VIEW, viewMode: "files", filesPlace: place };
     }
+    case "notes":
+      return { ...DEFAULT_VIEW, viewMode: "notes", notesPlace: notesPlaceFromPath(decoded[1], query) };
     case "chat":
       return { ...DEFAULT_VIEW, viewMode: "chat", chatRoomId: decoded[1] || null, ...(decoded[1] && decoded[2] ? { chatEventId: decoded[2] } : {}) };
     case "tasks": {

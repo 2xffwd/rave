@@ -11,8 +11,8 @@ import { useReplyToOpenMessage } from "@/hooks/useReplyToOpenMessage";
 import { isValidCommittedSearch, normalizeSearchQuery } from "@/lib/search-parser";
 import type { MessageHeader } from "@/types/message";
 import { useComposeStore } from "@/stores/useComposeStore";
-import { createMatcher, isTypingTarget } from "@/lib/shortcuts/engine";
-import { ALLOWED_WHILE_TYPING, resolveBindings, type ShortcutAction } from "@/lib/shortcuts/presets";
+import { createMatcher, isMacPlatform, isTypingTarget } from "@/lib/shortcuts/engine";
+import { ALLOWED_WHILE_TYPING, NOTES_ONLY, resolveBindings, type ShortcutAction } from "@/lib/shortcuts/presets";
 import { runLastUndo, runShortcutHandler } from "@/lib/shortcuts/handlers";
 import { snoozedFolderName } from "@/lib/snoozedFolder";
 import { focusMailSearch } from "@/lib/crossView";
@@ -208,6 +208,12 @@ export function useKeyboardShortcuts() {
       const ui = useUiStore.getState();
       const { activeFolder, selectedMessageUid: uid, folderMessages, searchResults, hasActiveSearch, neighbour, goTo, reply } = state.current;
       if (MAIL_ONLY.has(action) && ui.viewMode !== "mail") return false;
+      if (NOTES_ONLY.has(action)) {
+        if (ui.viewMode !== "notes") return false;
+        // ⌥+←/→ moves by word in a text field on a Mac: it keeps doing that there.
+        if ((action === "noteTabNext" || action === "noteTabPrev") && isMacPlatform() && isTypingTarget(document.activeElement)) return false;
+        return runShortcutHandler("notes", action);
+      }
 
       if (BULK_ACTIONS.has(action) && ui.selectedMessageUids.length > 0) {
         return runShortcutHandler("bulk", action);

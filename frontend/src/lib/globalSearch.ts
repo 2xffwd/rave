@@ -1,6 +1,6 @@
 /**
- * Global search (issue #116): one query over mail, chat, files, contacts,
- * calendar and tasks (GET /api/search/all, backend routes/search_all.rs),
+ * Global search (issue #116): one query over mail, chat, files, notes,
+ * contacts, calendar and tasks (GET /api/search/all, backend routes/search_all.rs),
  * and what opening a hit or "Show all in …" does in each product.
  */
 import { apiGet } from "@/lib/api";
@@ -12,10 +12,11 @@ import { useUiStore } from "@/stores/useUiStore";
 import type { CalendarEvent } from "@/types/calendar";
 import type { Contact } from "@/types/contact";
 import type { FileEntry } from "@/types/generated/FileEntry";
+import type { NoteSummary } from "@/types/generated/NoteSummary";
 import type { SearchResultItem } from "@/types/message";
 import type { Task } from "@/types/task";
 
-export const GLOBAL_SEARCH_KINDS = ["mail", "chat", "files", "contacts", "calendar", "tasks"] as const;
+export const GLOBAL_SEARCH_KINDS = ["mail", "chat", "files", "notes", "contacts", "calendar", "tasks"] as const;
 export type GlobalSearchKind = (typeof GLOBAL_SEARCH_KINDS)[number];
 
 /** ok; off (not on for this user or server); timeout (took too long, left out); error. */
@@ -33,6 +34,7 @@ export type GlobalSearchGroup =
   | GroupBase<"mail", SearchResultItem>
   | GroupBase<"chat", ChatSearchHit>
   | GroupBase<"files", FileEntry>
+  | GroupBase<"notes", NoteSummary>
   | GroupBase<"contacts", Contact>
   | GroupBase<"calendar", CalendarEvent>
   | GroupBase<"tasks", TaskHit>;
@@ -59,6 +61,7 @@ export type GlobalHit =
   | { kind: "mail"; item: SearchResultItem }
   | { kind: "chat"; item: ChatSearchHit }
   | { kind: "files"; item: FileEntry }
+  | { kind: "notes"; item: NoteSummary }
   | { kind: "contacts"; item: Contact }
   | { kind: "calendar"; item: CalendarEvent }
   | { kind: "tasks"; item: TaskHit };
@@ -87,6 +90,9 @@ export function showAllIn(kind: GlobalSearchKind, q: string): void {
       break;
     case "files":
       ui.setFilesPlace(`search:${q}`, true);
+      break;
+    case "notes":
+      ui.setNotesPlace(`search:${q}`, true);
       break;
     case "contacts":
       ui.setSearchSeed({ view: "contacts", query: q });
@@ -129,6 +135,9 @@ export function openHit(hit: GlobalHit): void {
         ui.setFilesPlace(hit.item.parent_id === null ? null : String(hit.item.parent_id), true);
       }
       break;
+    case "notes":
+      ui.setNotesPlace(hit.item.id, true);
+      break;
     case "contacts":
       ui.setContact(hit.item.id, true);
       break;
@@ -165,6 +174,9 @@ export function hitUrl(hit: GlobalHit): string | null {
         viewMode: "files",
         filesPlace: hit.item.kind === "folder" ? String(hit.item.id) : hit.item.parent_id === null ? null : String(hit.item.parent_id),
       });
+      break;
+    case "notes":
+      hash = viewToHash({ ...DEFAULT_VIEW, viewMode: "notes", notesPlace: hit.item.id });
       break;
     case "contacts":
       hash = viewToHash({ ...DEFAULT_VIEW, viewMode: "contacts", contactId: hit.item.id });

@@ -61,6 +61,12 @@ export const SHORTCUT_ACTIONS = [
   "goContacts",
   "goCalendar",
   "goMail",
+  // Notes
+  "noteTabClose",
+  "noteTabNext",
+  "noteTabPrev",
+  "noteTabReopen",
+  "noteJump",
 ] as const;
 
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
@@ -74,6 +80,23 @@ export function isShortcutPreset(v: unknown): v is ShortcutPresetId {
 }
 
 export type ShortcutBindings = BindingMap<ShortcutAction>;
+
+/**
+ * The Notes view's keys, the same in every set. The tabs of open notes: Ctrl+W,
+ * Ctrl+Tab and Ctrl+Shift+T belong to the browser (a page cannot take them,
+ * or should not), so Alt it is, as in Trilium's web version's spirit:
+ * Alt+W closes, Alt+←/→ switch (on a Mac not while typing, where ⌥+arrow
+ * moves by word), Alt+Shift+T reopens the last closed tab. Ctrl/⌘+J opens
+ * the jump box, as in Trilium (the browser's Downloads key gives way to it
+ * in Notes only; no set uses it elsewhere).
+ */
+const NOTE_TAB_KEYS: ShortcutBindings = {
+  noteTabClose: ["Alt+w"],
+  noteTabNext: ["Alt+ArrowRight"],
+  noteTabPrev: ["Alt+ArrowLeft"],
+  noteTabReopen: ["Alt+Shift+T"],
+  noteJump: ["Mod+j"],
+};
 
 /**
  * Gmail (support.google.com/mail/answer/6594), as far as Rave has the
@@ -128,6 +151,7 @@ const GMAIL: ShortcutBindings = {
   goArchive: ["g a"],
   goContacts: ["g c"],
   goCalendar: ["g k"],
+  ...NOTE_TAB_KEYS,
 };
 
 /**
@@ -164,6 +188,7 @@ const OUTLOOK: ShortcutBindings = {
   goMail: ["Ctrl+Alt+1"],
   goCalendar: ["Ctrl+Alt+2"],
   goContacts: ["Ctrl+Alt+4"],
+  ...NOTE_TAB_KEYS,
 };
 
 /**
@@ -198,6 +223,7 @@ const THUNDERBIRD: ShortcutBindings = {
   makeTask: ["Shift+T"],
   selectAll: ["Ctrl+a"],
   goContacts: ["Ctrl+Shift+B"],
+  ...NOTE_TAB_KEYS,
 };
 
 const PRESETS: Record<ShortcutPresetId, ShortcutBindings> = {
@@ -217,10 +243,22 @@ export function resolveBindings(preset: ShortcutPresetId, overrides?: ShortcutOv
   return { ...base, ...(overrides ?? {}) };
 }
 
-/** Actions that may run from a text field (with Ctrl/⌘/Alt): the searches and the command palette. */
-export const ALLOWED_WHILE_TYPING: ReadonlySet<ShortcutAction> = new Set<ShortcutAction>(["globalSearch", "search", "commandPalette"]);
+/** Actions that may run from a text field (with Ctrl/⌘/Alt): the searches, the command palette and the Notes keys (writing in a note). */
+export const ALLOWED_WHILE_TYPING: ReadonlySet<ShortcutAction> = new Set<ShortcutAction>([
+  "globalSearch",
+  "search",
+  "commandPalette",
+  "noteTabClose",
+  "noteTabNext",
+  "noteTabPrev",
+  "noteTabReopen",
+  "noteJump",
+]);
 
-export type ShortcutGroupId = "compose" | "navigation" | "actions" | "selection" | "jumping";
+/** Actions of the Notes view only (and its group in the ? dialog, shown there). */
+export const NOTES_ONLY: ReadonlySet<ShortcutAction> = new Set<ShortcutAction>(["noteTabClose", "noteTabNext", "noteTabPrev", "noteTabReopen", "noteJump"]);
+
+export type ShortcutGroupId = "compose" | "navigation" | "actions" | "selection" | "jumping" | "notes";
 
 /** How the ? dialog groups the actions (like Gmail's own list). */
 export const SHORTCUT_GROUPS: { id: ShortcutGroupId; actions: ShortcutAction[] }[] = [
@@ -257,4 +295,5 @@ export const SHORTCUT_GROUPS: { id: ShortcutGroupId; actions: ShortcutAction[] }
     id: "jumping",
     actions: ["goInbox", "goStarred", "goSnoozed", "goSent", "goDrafts", "goArchive", "goMail", "goContacts", "goCalendar"],
   },
+  { id: "notes", actions: ["noteJump", "noteTabClose", "noteTabNext", "noteTabPrev", "noteTabReopen"] },
 ];

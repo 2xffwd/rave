@@ -25,6 +25,7 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import { EventListPopover, type EventListPopoverState } from "./EventListPopover";
 import { EventChip } from "./EventChip";
 import { CalendarContextMenu, type CalendarContextMenuState } from "./CalendarContextMenu";
+import { DayNoteMark, useCalendarDayNotes } from "./dayNotes";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n";
 import { capitalizeFirst, formatWeekday } from "@/lib/i18n/format";
@@ -63,6 +64,7 @@ export function WeekView({ weekStartsOn, showWeekNumbers = false, timeFormat, da
   );
   const { data } = useCalendarEvents(range.start, range.end, { background });
   const tasksByDay = useTasksByDay(range.start.slice(0, 10), range.end.slice(0, 10), background);
+  const dayNotes = useCalendarDayNotes(range.start.slice(0, 10), range.end.slice(0, 10), background);
   const hasTasks = days.some((d) => (tasksByDay.get(formatDateISO(d))?.length ?? 0) > 0);
   const events = useMemo(() => data?.events ?? [], [data]);
 
@@ -161,32 +163,41 @@ export function WeekView({ weekStartsOn, showWeekNumbers = false, timeFormat, da
         >
           {showWeekNumbers && days.length > 0 && t("weekNumber", { week: isoWeek(days[0]) })}
         </div>
-        {days.map((day, i) => (
-          <button
-            key={i}
-            type="button"
-            onClick={() => {
-              setDate(day);
-              setViewMode("day");
-            }}
-            className={cn(
-              "border-r border-border px-2 py-2 text-center transition-colors hover:bg-accent",
-              isToday(day) && "bg-primary/10",
-            )}
-          >
-            <div className="text-xs text-muted-foreground">
-              {capitalizeFirst(formatWeekday(day.getDay()))}
+        {days.map((day, i) => {
+          const dayNoteId = dayNotes.notes.get(formatDateISO(day));
+          return (
+            <div key={i} className="relative min-w-0 border-r border-border">
+              <button
+                type="button"
+                onClick={() => {
+                  setDate(day);
+                  setViewMode("day");
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setContextMenu({ x: e.clientX, y: e.clientY, type: "day", date: day });
+                }}
+                className={cn(
+                  "w-full px-2 py-2 text-center transition-colors hover:bg-accent",
+                  isToday(day) && "bg-primary/10",
+                )}
+              >
+                <div className="text-xs text-muted-foreground">
+                  {capitalizeFirst(formatWeekday(day.getDay()))}
+                </div>
+                <div
+                  className={cn(
+                    "text-lg font-medium",
+                    isToday(day) && "text-primary",
+                  )}
+                >
+                  {day.getDate()}
+                </div>
+              </button>
+              {dayNoteId && <DayNoteMark noteId={dayNoteId} date={day} className="absolute right-1 top-1" />}
             </div>
-            <div
-              className={cn(
-                "text-lg font-medium",
-                isToday(day) && "text-primary",
-              )}
-            >
-              {day.getDate()}
-            </div>
-          </button>
-        ))}
+          );
+        })}
       </div>
 
       {/* All-day events row */}
@@ -351,6 +362,7 @@ export function WeekView({ weekStartsOn, showWeekNumbers = false, timeFormat, da
         state={contextMenu}
         onClose={() => setContextMenu(null)}
         timeFormat={timeFormat}
+        onOpenDayNote={dayNotes.open}
       />
     </div>
   );

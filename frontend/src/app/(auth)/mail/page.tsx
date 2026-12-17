@@ -28,6 +28,7 @@ import {
   ContactsPanel,
   FilesPanel,
   GlobalSearch,
+  NotesPanel,
   SettingsPanel,
   TasksPanel,
   usePreloadLazyPanels,
@@ -99,6 +100,12 @@ export default function MailPage() {
     viewContent = (
       <div className="flex h-full min-h-0 w-full overflow-hidden">
         <FilesPanel />
+      </div>
+    );
+  } else if (viewMode === "notes") {
+    viewContent = (
+      <div className="flex h-full min-h-0 w-full overflow-hidden">
+        <NotesPanel />
       </div>
     );
   } else if (viewMode === "chat") {

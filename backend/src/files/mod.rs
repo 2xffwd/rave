@@ -131,9 +131,10 @@ fn users_with_files(data_dir: &str, files_dir: Option<&str>) -> Vec<String> {
         .collect()
 }
 
-/// Whether the user's database lists any version (whose blob must exist).
+/// Whether the user's database lists any version or notebook attachment
+/// (whose blob must exist).
 fn has_versions(conn: &Connection) -> rusqlite::Result<bool> {
-    conn.query_row("SELECT EXISTS(SELECT 1 FROM file_versions)", [], |r| r.get(0))
+    conn.query_row("SELECT EXISTS(SELECT 1 FROM file_versions) OR EXISTS(SELECT 1 FROM note_attachments)", [], |r| r.get(0))
 }
 
 /// How long a placement check's answer is kept (Files asks on every

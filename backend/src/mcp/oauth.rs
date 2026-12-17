@@ -512,7 +512,8 @@ pub async fn parse_request(server_db: &Arc<crate::db::server::ServerDb>, raw: &s
 /// Files' only with `FILES_ENABLED`.
 async fn offered_for(config: &crate::config::AppConfig, user_hash: &str, offered: &[&'static str]) -> Vec<&'static str> {
     let files_off = |s: &&str| !config.files_enabled && s.starts_with("files.");
-    let offered: Vec<&'static str> = offered.iter().copied().filter(|s| !files_off(s)).collect();
+    let notes_off = |s: &&str| !config.notebook_on() && s.starts_with("notes.");
+    let offered: Vec<&'static str> = offered.iter().copied().filter(|s| !files_off(s) && !notes_off(s)).collect();
     let offered = offered.as_slice();
     #[cfg(feature = "matrix")]
     {

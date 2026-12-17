@@ -27,7 +27,7 @@ describe("settings registry", () => {
     }
     const tabs = settingsGroups().flatMap((g) => g.tabs.map((t) => t.id));
     expect(new Set(tabs).size).toBe(tabs.length);
-    expect(settingsGroups().map((g) => g.label)).toEqual(["My account", "General", "Mail", "Calendar", "Contacts", "Chat", "Server", "Administration", "Help"]);
+    expect(settingsGroups().map((g) => g.label)).toEqual(["My account", "General", "Mail", "Calendar", "Contacts", "Chat", "Notes", "Server", "Administration", "Help"]);
   });
 
   it("finds settings by label, description and synonyms", () => {
@@ -110,7 +110,7 @@ describe("settings registry", () => {
 
     it("labels groups, tabs and settings in Swedish", () => {
       setTestLocale("sv");
-      expect(settingsGroups().map((g) => g.label)).toEqual(["Mitt konto", "Allmänt", "E-post", "Kalender", "Kontakter", "Chatt", "Server", "Administration", "Hjälp"]);
+      expect(settingsGroups().map((g) => g.label)).toEqual(["Mitt konto", "Allmänt", "E-post", "Kalender", "Kontakter", "Chatt", "Anteckningar", "Server", "Administration", "Hjälp"]);
       expect(settingsTab("accounts")?.label).toBe("Konton");
       expect(settingsTab("signin")?.label).toBe("Inloggning");
       expect(settingsTab("vacation")?.label).toBe("Frånvaro");

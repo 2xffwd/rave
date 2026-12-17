@@ -42,6 +42,7 @@ import { DemoTabNotice } from "@/components/shared/DemoLocked";
 import { AgentsSettings } from "./AgentsSettings";
 import { WebhooksSettings } from "./WebhooksSettings";
 import { ChatSettings } from "./ChatSettings";
+import { NotesSettings } from "./NotesSettings";
 import { useSignOut } from "@/hooks/useSignOut";
 import { AccountSwitcher } from "@/components/accounts/AccountSwitcher";
 
@@ -60,6 +61,7 @@ const TAB_CONTENT: Record<SettingsTabId, () => ReactNode> = {
   calendars: () => <CalendarSettings />,
   contacts: () => <ContactsSettings />,
   chat: () => <ChatSettings />,
+  notes: () => <NotesSettings />,
   signin: () => <SignInSettings />,
   security: () => <SecuritySettings />,
   agents: () => <AgentsSettings />,

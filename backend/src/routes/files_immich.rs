@@ -172,7 +172,7 @@ async fn stored(services: &AppServices, user: &str) -> Result<Option<Stored>, Ap
 }
 
 /// The user's connection and what the key may do.
-async fn connection(services: &AppServices, user: &str) -> Result<(&'static Immich, Conn, Stored), AppError> {
+pub(crate) async fn connection(services: &AppServices, user: &str) -> Result<(&'static Immich, Conn, Stored), AppError> {
     let svc = service()?;
     let s = stored(services, user).await?.ok_or_else(not_connected)?;
     // An address no longer allowed (the administrator's list changed), or a
@@ -181,7 +181,7 @@ async fn connection(services: &AppServices, user: &str) -> Result<(&'static Immi
     Ok((svc.as_ref(), conn, s))
 }
 
-fn needs(stored: &Stored, permission: &str) -> Result<(), AppError> {
+pub(crate) fn needs(stored: &Stored, permission: &str) -> Result<(), AppError> {
     if immich::may(&stored.permissions, permission) { Ok(()) } else { Err(fail_error(Fail::Missing(permission.to_string()))) }
 }
 

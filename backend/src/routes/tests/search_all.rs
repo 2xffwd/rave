@@ -91,12 +91,16 @@ async fn every_product_is_searched_and_grouped_in_order() {
     e.seed().await;
     let (status, folder) = e.call("POST", "/api/files/folders", Some(json!({ "name": "Picnic plans" }))).await;
     assert!(status.is_success(), "{folder}");
+    for (title, body) in [("Picnic menu", "sandwiches"), ("Weekend", "a picnic by the lake"), ("Unrelated", "nothing here")] {
+        let (status, n) = e.call("POST", "/api/notebook/notes", Some(json!({ "title": title, "body": body }))).await;
+        assert_eq!(status, StatusCode::CREATED, "{n}");
+    }
 
     let (status, v) = e.call("GET", "/api/search/all?q=picnic", None).await;
     assert_eq!(status, StatusCode::OK, "{v}");
     assert_eq!(v["query"], "picnic");
     let kinds: Vec<&str> = v["groups"].as_array().unwrap().iter().map(|g| g["kind"].as_str().unwrap()).collect();
-    assert_eq!(kinds, ["mail", "chat", "files", "contacts", "calendar", "tasks"]);
+    assert_eq!(kinds, ["mail", "chat", "files", "contacts", "calendar", "tasks", "notes"]);
 
     let mail = group(&v, "mail");
     assert_eq!(mail["status"], "ok");
@@ -117,6 +121,9 @@ async fn every_product_is_searched_and_grouped_in_order() {
     );
     assert_eq!(tasks["total"], 4);
     assert!(titles(tasks, "list_name").iter().all(|n| !n.is_empty()), "each with its list's name");
+    let notes = group(&v, "notes");
+    assert_eq!((notes["status"].as_str(), notes["total"].as_u64()), (Some("ok"), Some(2)));
+    assert_eq!(titles(notes, "title"), ["Picnic menu", "Weekend"], "a title match first");
 
     // The limit is per group.
     let (_, v) = e.call("GET", "/api/search/all?q=picnic&limit=1", None).await;

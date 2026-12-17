@@ -106,3 +106,22 @@ describe("signature in the editor", () => {
     expect(count(compose.html(), "Signature Alpha")).toBe(1);
   });
 });
+
+describe("content set while the editor starts", () => {
+  it("is shown once the editor is ready (a signature put in right after compose opens)", async () => {
+    const state: { setBody: (body: string) => void } = { setBody: () => {} };
+    function Harness() {
+      const [body, setBody] = useState("");
+      state.setBody = setBody;
+      return <RichTextEditor content={body} onChange={setBody} />;
+    }
+    render(<Harness />);
+    // Before the editor's create event: as ComposeDialog does when the editor's code is already loaded.
+    act(() => state.setBody(injectSignature("", ALPHA)));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    const editor = (document.querySelector(".ProseMirror") as unknown as { editor: Editor }).editor;
+    expect(editor.getHTML()).toContain("Signature Alpha");
+  });
+});

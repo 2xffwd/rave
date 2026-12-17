@@ -67,6 +67,9 @@ pub struct Manifest {
     /// paths and versions in `rave-data/files/manifest.json`; their bytes
     /// are the blobs in `rave-data/files/blobs/`.
     pub files: u64,
+    /// Notes (`crate::notebook`), also as Markdown files in
+    /// `rave-data/notes/Notes.zip` (as Notes → Export makes it).
+    pub notes: u64,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -307,6 +310,51 @@ impl<W: Write> Archive<W> {
         Ok(count)
     }
 
+    /// The data directory's notes (`crate::notebook`) as the Markdown zip
+    /// Notes itself exports, `<name>/notes/Notes.zip`: readable without
+    /// Rave, beside the database that holds them. Returns the number of
+    /// notes; a notebook that cannot be written is left to the database.
+    fn notes_zip(&mut self, name: &str, dir: &Path, files: Option<&Path>, data_dir: &Path) -> io::Result<u64> {
+        let db = dir.join("db.sqlite");
+        if !db.is_file() {
+            return Ok(0);
+        }
+        let Ok(conn) = rusqlite::Connection::open_with_flags(&db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX) else {
+            return Ok(0);
+        };
+        let _ = conn.busy_timeout(std::time::Duration::from_secs(10));
+        if !crate::notebook::db::has_notebook(&conn) {
+            return Ok(0);
+        }
+        let hash = dir.file_name().map(|h| h.to_string_lossy().to_string()).unwrap_or_default();
+        let store = crate::files::store::Store::for_user(
+            &data_dir.to_string_lossy(),
+            files.and_then(|f| f.parent()).map(|f| f.to_string_lossy().to_string()).as_deref(),
+            &hash,
+        );
+        // One read transaction: the notes as they were at one moment.
+        let tmp = Snapshot(data_dir.join(format!(".export-notes-{}.zip", uuid::Uuid::new_v4())));
+        let written = conn.execute_batch("BEGIN").map_err(|e| e.to_string()).and_then(|()| {
+            let file = File::create(&tmp.0).map_err(|e| e.to_string())?;
+            let blob = |sha: &str| store.as_ref().map(|s| s.blob_path(sha));
+            crate::notebook::export::write_zip(&conn, None, &blob, file).map_err(|e| format!("{e:?}"))
+        });
+        let _ = conn.execute_batch("ROLLBACK");
+        let exported = match written {
+            Ok(x) => x,
+            Err(e) => {
+                tracing::warn!(error = %e, "Export: the notes could not be written as Markdown");
+                return Ok(0);
+            }
+        };
+        let f = File::open(&tmp.0)?;
+        let meta = f.metadata()?;
+        self.dir(&format!("{name}/notes"))?;
+        let now = self.now;
+        self.file(&format!("{name}/notes/Notes.zip"), meta.len(), now, f)?;
+        Ok(exported.notes as u64)
+    }
+
     /// A data directory of the user's; returns the number of files. Its
     /// Files store is `files/` in it, or `files` (`FILES_DIR/<user>`) when
     /// given: exported as `files/` either way.
@@ -403,7 +451,7 @@ pub fn write_archive<W: Write>(plan: &ExportPlan, out: W) -> io::Result<(Manifes
         sieve_names.push(s.name.clone());
     }
 
-    let (mut rave_files, mut files) = (0, 0);
+    let (mut rave_files, mut files, mut notes) = (0, 0, 0);
     for (name, dir) in &plan.rave_dirs {
         // FILES_DIR/<user>, when set and there (else what DATA_DIR has:
         // files not moved yet). A FILES_DIR that cannot be reached, or is not
@@ -418,6 +466,7 @@ pub fn write_archive<W: Write>(plan: &ExportPlan, out: W) -> io::Result<(Manifes
         }
         rave_files += a.rave_dir(name, dir, store.as_deref(), &plan.data_dir)?;
         files += a.files_manifest(name, dir)?;
+        notes += a.notes_zip(name, dir, store.as_deref(), &plan.data_dir)?;
     }
 
     let manifest = Manifest {
@@ -432,6 +481,7 @@ pub fn write_archive<W: Write>(plan: &ExportPlan, out: W) -> io::Result<(Manifes
         active_sieve_script: plan.sieve.iter().find(|s| s.active).map(|s| s.name.clone()),
         rave_data_files: rave_files,
         files,
+        notes,
     };
     let json = serde_json::to_vec_pretty(&manifest).map_err(io::Error::other)?;
     a.bytes("manifest.json", &json)?;
@@ -657,6 +707,49 @@ mod tests {
         let m: serde_json::Value = serde_json::from_slice(&e[&format!("{root}/rave-data/files/manifest.json")]).unwrap();
         assert_eq!(m["entries"][1]["path"], "Projects/a.txt");
         assert_eq!(m["entries"][1]["versions"][0]["blob"], format!("files/blobs/ab/{sha}"));
+    }
+
+    #[test]
+    fn notes_are_exported_as_markdown_too() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data_dir = tmp.path().join("data");
+        let user_dir = data_dir.join("cc33");
+        std::fs::create_dir_all(&user_dir).unwrap();
+        let store = crate::files::store::Store::for_user(data_dir.to_str().unwrap(), None, "cc33").unwrap();
+        let sha = "cd".repeat(32);
+        std::fs::create_dir_all(store.blob_path(&sha).parent().unwrap()).unwrap();
+        std::fs::write(store.blob_path(&sha), b"picture").unwrap();
+        {
+            use crate::notebook::db as ndb;
+            let mut conn = rusqlite::Connection::open(user_dir.join("db.sqlite")).unwrap();
+            crate::auth::user_data::run_user_migrations(&mut conn).unwrap();
+            let p = ndb::create(&conn, &ndb::NewNote { title: "Trips".into(), body: "Plans".into(), by: "web".into(), ..Default::default() }, 1).unwrap();
+            let n = ndb::create(&conn, &ndb::NewNote { parent: Some(p.id.clone()), title: "Oslo".into(), by: "web".into(), ..Default::default() }, 1).unwrap();
+            let a = ndb::add_attachment(&conn, ndb::NewAttachment { note: &n.id, id: None, name: "map.png", mime: "image/png", sha256: &sha, size: 7, by: "web" }, None, 1).unwrap();
+            ndb::update(&conn, &n.id, &ndb::NoteChange { body: Some(format!("![map](attachment:{})", a.id)), by: "web".into(), ..Default::default() }, 2).unwrap();
+        }
+        let plan = ExportPlan {
+            login: "cy@example.com".into(),
+            at: chrono::Utc::now(),
+            mailboxes: Vec::new(),
+            sieve: Vec::new(),
+            rave_dirs: vec![("rave-data".into(), user_dir)],
+            data_dir: data_dir.clone(),
+            files_dir: None,
+        };
+        let root = plan.root();
+        let (manifest, gz) = write_archive(&plan, Vec::new()).unwrap();
+        assert_eq!(manifest.notes, 2);
+        let e = entries(&gz);
+        let zip_bytes = e[&format!("{root}/rave-data/notes/Notes.zip")].clone();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(zip_bytes)).unwrap();
+        let mut text = String::new();
+        zip.by_name("Trips/Oslo.md").unwrap().read_to_string(&mut text).unwrap();
+        assert!(text.contains("](<Oslo.assets/map.png>)"), "{text}");
+        let mut pic = Vec::new();
+        zip.by_name("Trips/Oslo.assets/map.png").unwrap().read_to_end(&mut pic).unwrap();
+        assert_eq!(pic, b"picture");
+        assert!(!std::fs::read_dir(&data_dir).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with(".export-")));
     }
 
     /// With FILES_DIR the blobs come from there, into the same place in the
