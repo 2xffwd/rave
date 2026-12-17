@@ -5940,7 +5940,10 @@
       "path": "Pastas",
       "emptyFolder": "Esta pasta está vazia.",
       "footer": "Partilhado com o Rave"
-    }
+    },
+    "insertInNote": "Inserir de Ficheiros",
+    "linkToFile": "{count, plural, =0 {Ligar ao ficheiro} one {Ligar ao ficheiro} other {Ligar aos ficheiros}}",
+    "linkToFileHint": "Uma ligação ao ficheiro em Ficheiros abre-o como estiver nessa altura, também após alterações posteriores; Anexar guarda o ficheiro na nota como está agora"
   },
   "imageMenu": {
     "label": "Imagem",
@@ -6150,7 +6153,10 @@
         "purple": "Roxo",
         "pink": "Rosa",
         "grey": "Cinzento"
-      }
+      },
+      "insertFromFiles": "Inserir de Ficheiros",
+      "openAttachment": "Abrir anexo",
+      "openFile": "Abrir ficheiro"
     },
     "sidePanel": "Painel lateral",
     "notesInside": "Notas dentro",
@@ -6178,6 +6184,8 @@
       "pin": "Fixar separador",
       "unpin": "Soltar separador",
       "pinned": "Fixado"
-    }
+    },
+    "fileGone": "Este ficheiro já não está em Ficheiros",
+    "attachFailed": "Não foi possível anexar {name}: {error}"
   }
 }

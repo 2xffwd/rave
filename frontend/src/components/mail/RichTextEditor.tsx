@@ -34,6 +34,7 @@ import { ImageSourceMenu, type ImageSource } from "./ImageSourceMenu";
 import { AttachFromFilesDialog, fileImageForInserting } from "@/components/files/AttachFromFilesDialog";
 import { immichImageForInserting } from "@/hooks/useImmich";
 import { LinkDialog } from "./LinkDialog";
+import type { FileEntry, ImmichAsset } from "@/types/files";
 import { TemplateMenu } from "./TemplateMenu";
 import type { Template } from "@/hooks/useTemplates";
 import { fillPlaceholders, templateBodyFromCompose } from "@/lib/templates";
@@ -99,6 +100,9 @@ export interface NotesToolbarParts {
   imageButton: React.ReactNode;
 }
 
+/** A picture picked in Insert image → From Files / From Immich. */
+export type PickedImage = { file: FileEntry } | { asset: ImmichAsset };
+
 interface RichTextEditorProps {
   content: string;
   onChange: (html: string) => void;
@@ -112,6 +116,12 @@ interface RichTextEditorProps {
    * (shrunk as chosen, uploaded, inserted as an inline image).
    */
   imageSources?: { files: boolean; immich: boolean };
+  /**
+   * A picture picked in Files or Immich made ready by the caller instead of
+   * fetched here (Notes attach it on the server): the address to insert,
+   * or null when nothing is to be inserted (the caller said why).
+   */
+  pickedImage?: (pick: PickedImage) => Promise<string | null>;
   placeholder?: string;
   className?: string;
   compact?: boolean;
@@ -167,6 +177,7 @@ export function RichTextEditor({
   onImageUpload,
   imageUploadLocked = false,
   imageSources,
+  pickedImage,
   placeholder,
   className,
   compact = false,
@@ -400,15 +411,20 @@ export function RichTextEditor({
     [insertImageFile],
   );
 
-  /** Pictures picked in Files or Immich: fetched one by one, then inserted as one from the computer. */
+  /**
+   * Pictures picked in Files or Immich: fetched one by one, then inserted as
+   * one from the computer; with `pickedImage`, each one's address from it.
+   */
   const insertFetched = useCallback(
-    async (loads: (() => Promise<File>)[]) => {
+    async (loads: (() => Promise<File | { src: string | null }>)[]) => {
       setImagePicker(null);
       setFetchingImages(true);
       try {
         for (const load of loads) {
           try {
-            await insertImageFile(await load());
+            const got = await load();
+            if (got instanceof File) await insertImageFile(got);
+            else if (got.src && editor && !editor.isDestroyed) editor.chain().focus().setImage({ src: got.src }).run();
           } catch (e) {
             toast.error(t("insertImageFailed", { error: e instanceof Error ? e.message : String(e) }));
           }
@@ -417,7 +433,7 @@ export function RichTextEditor({
         setFetchingImages(false);
       }
     },
-    [insertImageFile, t],
+    [editor, insertImageFile, t],
   );
 
   const pickImageSource = useCallback((source: ImageSource) => {
@@ -673,8 +689,15 @@ export function RichTextEditor({
           mode="insertImages"
           tab={imagePicker}
           filesTab={imageSources.files}
-          onAttach={(files) => void insertFetched(files.map((f) => () => fileImageForInserting(f)))}
-          onAttachImmich={imageSources.immich ? (assets) => void insertFetched(assets.map((a) => () => immichImageForInserting(a))) : undefined}
+          onAttach={(files) =>
+            void insertFetched(files.map((f) => (pickedImage ? async () => ({ src: await pickedImage({ file: f }) }) : () => fileImageForInserting(f))))
+          }
+          onAttachImmich={
+            imageSources.immich
+              ? (assets) =>
+                  void insertFetched(assets.map((a) => (pickedImage ? async () => ({ src: await pickedImage({ asset: a }) }) : () => immichImageForInserting(a))))
+              : undefined
+          }
           onClose={() => setImagePicker(null)}
         />
       )}

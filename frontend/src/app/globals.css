@@ -415,6 +415,38 @@ select option {
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
+/* A link to an attachment or to a file of My files: a chip with a clip
+   (the editor keeps `attachment:`/`files:`, the shown note the app's address). */
+.note-body a[href^="attachment:"],
+.note-body a[href^="files:"],
+.note-body a[data-file-link],
+.note-body a[href*="/api/notebook/attachments/"]:not(:has(img)) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  padding: 0 0.5em;
+  text-decoration: none;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.note-body a[href^="attachment:"]::before,
+.note-body a[href^="files:"]::before,
+.note-body a[data-file-link]::before,
+.note-body a[href*="/api/notebook/attachments/"]:not(:has(img))::before {
+  content: "";
+  width: 0.9em;
+  height: 0.9em;
+  flex-shrink: 0;
+  background-color: currentColor;
+  -webkit-mask: var(--note-clip) center / contain no-repeat;
+  mask: var(--note-clip) center / contain no-repeat;
+}
+.note-body {
+  /* lucide's paperclip. */
+  --note-clip: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48'/%3E%3C/svg%3E");
+}
 .note-body > * + *,
 .note-body > div > * + *,
 .note-body li > * + * {

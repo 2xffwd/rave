@@ -1194,17 +1194,33 @@ pub async fn upload_attachment(
         .map(|m| m.split(';').next().unwrap_or("").trim().to_ascii_lowercase())
         .filter(|m| !m.is_empty() && m.len() < 128 && m.contains('/') && m != "application/x-www-form-urlencoded")
         .unwrap_or_else(|| mime_guess::from_path(&name).first_or_octet_stream().to_string());
+    let by = client(&headers);
+    let a = store_attachment(&services, &session, id, name, mime, body.into_data_stream().boxed(), by).await?;
+    Ok((StatusCode::CREATED, Json(entry_of(a))).into_response())
+}
+
+fn entry_of(a: ndb::AttachmentRow) -> NoteAttachmentEntry {
+    NoteAttachmentEntry { id: a.id, name: a.name, mime: a.mime, size: a.size, created_at: a.created_at, created_by: a.created_by }
+}
+
+/// Stream `body` into the Files store (within the upload limit and what
+/// the quota leaves) and record it as an attachment of the note `id`.
+async fn store_attachment<S, E>(services: &AppServices, session: &SessionState, id: String, name: String, mime: String, body: S, by: String) -> Result<ndb::AttachmentRow, AppError>
+where
+    S: futures::Stream<Item = Result<axum::body::Bytes, E>> + Unpin,
+    E: std::fmt::Display,
+{
     let nid = id.clone();
-    run(&services, &session, move |c| ndb::get_live(c, &nid).map(|_| ())).await?;
-    let store = crate::routes::files::store_for(&services, &session).await?;
+    run(services, session, move |c| ndb::get_live(c, &nid).map(|_| ())).await?;
+    let store = crate::routes::files::store_for(services, session).await?;
     store.ensure_root().await.map_err(|_| crate::routes::files::storage_unavailable())?;
-    let quota = crate::routes::files::quota(&services, &session).await?;
-    let used = run(&services, &session, |c| Ok(crate::files::db::usage(c).map(|u| u.used).unwrap_or(0))).await?;
+    let quota = crate::routes::files::quota(services, session).await?;
+    let used = run(services, session, |c| Ok(crate::files::db::usage(c).map(|u| u.used).unwrap_or(0))).await?;
     let room = quota.map_or(u64::MAX, |q| q.saturating_sub(used));
     let max = crate::files::max_upload_bytes(&services.config);
     let mut slot = crate::files::store::begin_upload(&store)
         .ok_or_else(|| status(StatusCode::TOO_MANY_REQUESTS, "FILES_TOO_MANY_UPLOADS", "Too many uploads at once"))?;
-    let staged = crate::files::store::stage(&store, body.into_data_stream().boxed(), max, room, &mut slot).await.map_err(|e| match e {
+    let staged = crate::files::store::stage(&store, body, max, room, &mut slot).await.map_err(|e| match e {
         crate::files::store::StageError::TooLarge => notebook_error(NotebookError::TooLarge),
         crate::files::store::StageError::OverQuota => notebook_error(NotebookError::OverQuota),
         crate::files::store::StageError::Body(e) => AppError::BadRequest(format!("The upload broke off: {e}")),
@@ -1215,17 +1231,111 @@ pub async fn upload_attachment(
     let (sha, size) = (staged.sha256.clone(), staged.size);
     let st = store.clone();
     tokio::task::spawn_blocking(move || staged.place(&st)).await.map_err(|e| AppError::InternalError(e.to_string()))?.map_err(|e| AppError::InternalError(format!("Notes: {e}")))?;
-    let by = client(&headers);
-    let a = run(&services, &session, move |c| ndb::add_attachment(c, ndb::NewAttachment { note: &id, id: None, name: &name, mime: &mime, sha256: &sha, size, by: &by }, quota, crate::notebook::now())).await;
+    let a = run(services, session, move |c| ndb::add_attachment(c, ndb::NewAttachment { note: &id, id: None, name: &name, mime: &mime, sha256: &sha, size, by: &by }, quota, crate::notebook::now())).await;
     drop(held);
     slot.settle();
     let a = a?;
-    publish(&services, &session, vec![a.note_id.clone()]).await;
-    Ok((
-        StatusCode::CREATED,
-        Json(NoteAttachmentEntry { id: a.id, name: a.name, mime: a.mime, size: a.size, created_at: a.created_at, created_by: a.created_by }),
-    )
-        .into_response())
+    publish(services, session, vec![a.note_id.clone()]).await;
+    Ok(a)
+}
+
+/// What `POST /api/notebook/notes/{id}/attachments/from` takes: one of a
+/// file of My files or a photo of the connected Immich server.
+#[derive(Debug, Deserialize)]
+pub struct AttachFromBody {
+    pub file_id: Option<i64>,
+    pub immich_asset_id: Option<String>,
+}
+
+/// Pictures every browser shows (what a note shows in its text).
+fn web_picture(mime: &str) -> bool {
+    matches!(mime, "image/png" | "image/jpeg" | "image/gif" | "image/webp")
+}
+
+/// `POST /api/notebook/notes/{id}/attachments/from`: a file of My files or
+/// an Immich photo made an attachment of the note, without the browser
+/// fetching and sending it again. A file of My files shares its current
+/// version's blob (no bytes copied, nothing more counted in the quota), so
+/// the note keeps it when the file later changes, moves or is deleted. An
+/// Immich photo is fetched by the server: the original when browsers show
+/// its type, else Immich's preview (a JPEG of a HEIC photo, say).
+pub async fn attach_from(
+    Extension(session): Extension<SessionState>,
+    services: AppServices,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    Json(body): Json<AttachFromBody>,
+) -> Result<Response, AppError> {
+    let id = note_id(&id)?;
+    // Both are parts of Files (Immich is a place in it), off with it.
+    if !services.config.files_enabled {
+        return Err(crate::routes::files::disabled());
+    }
+    let by = client(&headers);
+    let a = match (body.file_id, body.immich_asset_id) {
+        (Some(file), None) => attach_file(&services, &session, id, file, by).await?,
+        (None, Some(asset)) => attach_immich(&services, &session, id, &asset, by).await?,
+        _ => return Err(notebook_error(NotebookError::Invalid("Give file_id or immich_asset_id"))),
+    };
+    Ok((StatusCode::CREATED, Json(entry_of(a))).into_response())
+}
+
+async fn attach_file(services: &AppServices, session: &SessionState, id: String, file: i64, by: String) -> Result<ndb::AttachmentRow, AppError> {
+    use crate::files::db as fdb;
+    let nid = id.clone();
+    run(services, session, move |c| ndb::get_live(c, &nid).map(|_| ())).await?;
+    let store = crate::routes::files::store_for(services, session).await?;
+    store.ensure_root().await.map_err(|_| crate::routes::files::storage_unavailable())?;
+    // Under the store's lock, so the blob is not removed (the file deleted
+    // for good) between reading its version and counting the note's use.
+    let lock = crate::files::store::lock(&session.user_hash);
+    let held = lock.lock().await;
+    let (f, v) = crate::routes::files::run(services, session, move |c| {
+        let f = fdb::get_live(c, file)?;
+        if f.is_folder() {
+            return Err(fdb::FilesError::NotFound);
+        }
+        let vid = f.current_version_id.ok_or(fdb::FilesError::NotFound)?;
+        let v = fdb::version(c, file, vid)?;
+        Ok((f, v))
+    })
+    .await?;
+    let mime = Some(f.mime.trim().to_ascii_lowercase())
+        .filter(|m| !m.is_empty() && m.contains('/'))
+        .unwrap_or_else(|| mime_guess::from_path(&f.name).first_or_octet_stream().to_string());
+    let a = run(services, session, move |c| {
+        ndb::add_attachment(c, ndb::NewAttachment { note: &id, id: None, name: &f.name, mime: &mime, sha256: &v.sha256, size: v.size.max(0) as u64, by: &by }, None, crate::notebook::now())
+    })
+    .await;
+    drop(held);
+    let a = a?;
+    publish(services, session, vec![a.note_id.clone()]).await;
+    Ok(a)
+}
+
+async fn attach_immich(services: &AppServices, session: &SessionState, id: String, asset: &str, by: String) -> Result<ndb::AttachmentRow, AppError> {
+    use super::files_immich as fi;
+    crate::immich::checked_id(asset).map_err(fi::fail_error)?;
+    let (svc, conn, s) = fi::connection(services, &session.user_hash).await?;
+    let a = svc.asset(&conn, asset).await.map_err(fi::fail_error)?;
+    let stem = a.filename.rsplit_once('.').map_or(a.filename.as_str(), |(s, _)| s).to_string();
+    if a.media == "image" && !web_picture(&a.content_type) {
+        // A picture browsers do not show (HEIC, RAW): Immich's preview of it.
+        let (bytes, mime) = svc.thumbnail(&conn, asset, crate::immich::ThumbSize::Preview).await.map_err(fi::fail_error)?;
+        let ext = if mime == "image/webp" { "webp" } else { "jpg" };
+        let name = crate::files::names::sanitize(&format!("{stem}.{ext}"), "photo.jpg");
+        let once = futures::stream::once(async move { Ok::<_, std::convert::Infallible>(axum::body::Bytes::from(bytes)) });
+        return store_attachment(services, session, id, name, mime, Box::pin(once), by).await;
+    }
+    fi::needs(&s, crate::immich::DOWNLOAD)?;
+    let max = crate::files::max_upload_bytes(&services.config);
+    if a.size > max {
+        return Err(notebook_error(NotebookError::TooLarge));
+    }
+    let resp = svc.original(&conn, asset, None).await.map_err(fi::fail_error)?;
+    let name = crate::files::names::sanitize(&a.filename, "photo");
+    let mime = Some(a.content_type.trim().to_ascii_lowercase()).filter(|m| m.contains('/')).unwrap_or_else(|| "application/octet-stream".into());
+    store_attachment(services, session, id, name, mime, crate::immich::body_stream(resp), by).await
 }
 
 /// `GET /api/notebook/attachments/{id}`: the bytes. Pictures (PNG, JPEG,
@@ -1264,6 +1374,42 @@ pub async fn attachment(Extension(session): Extension<SessionState>, services: A
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=86400, immutable"));
     super::untrusted::harden(h);
     Ok(res)
+}
+
+/// `GET /api/notebook/attachments/{id}/preview.pdf`: an office document
+/// attached to a note as PDF for the viewer, through the same converter
+/// (and cache) as mail attachments and Files (capability `office_preview`).
+pub async fn attachment_preview_pdf(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
+    use super::messages::office_preview::{busy, converted_pdf, pdf_stem, status as preview_status};
+    use crate::office_preview::{looks_like, office_extension};
+    let Some(converter) = services.office_preview.clone() else {
+        return Err(AppError::NotFound("Office previews are not enabled on this server".into()));
+    };
+    let id = note_id(&id)?;
+    let a = run(&services, &session, move |c| ndb::attachment(c, &id)).await?;
+    let Some(ext) = office_extension(&a.mime, Some(&a.name)).filter(|e| converter.handles(e)) else {
+        return Err(preview_status(StatusCode::UNSUPPORTED_MEDIA_TYPE, "PREVIEW_UNSUPPORTED_TYPE", "Not an office document"));
+    };
+    if a.size <= 0 {
+        return Err(preview_status(StatusCode::UNPROCESSABLE_ENTITY, "PREVIEW_UNREADABLE", "The file is empty"));
+    }
+    if a.size as u64 > converter.max_bytes {
+        return Err(preview_status(StatusCode::PAYLOAD_TOO_LARGE, "PREVIEW_TOO_LARGE", "The file is too large to preview"));
+    }
+    let Some(_slot) = converter.begin(&session.user_hash) else {
+        return Ok(busy(StatusCode::TOO_MANY_REQUESTS, "Other previews are still being converted", "5"));
+    };
+    let store = crate::routes::files::store_for(&services, &session).await?;
+    let data = tokio::fs::read(store.blob_path(&a.sha256)).await.map_err(|_| {
+        tracing::error!("Notes: an attachment's blob could not be read");
+        AppError::InternalError("The attachment's content is missing".into())
+    })?;
+    // LibreOffice goes by the content, not the name.
+    if !looks_like(ext, &data) {
+        return Err(preview_status(StatusCode::UNSUPPORTED_MEDIA_TYPE, "PREVIEW_UNSUPPORTED_TYPE", "Not an office document"));
+    }
+    let stem = Some(pdf_stem(&a.name)).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "attachment".to_string());
+    converted_pdf(&session, &services.db_pool_manager, &converter, ext, &data, &stem).await
 }
 
 /// `DELETE /api/notebook/attachments/{id}`.

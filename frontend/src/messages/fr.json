@@ -5940,7 +5940,10 @@
       "path": "Dossiers",
       "emptyFolder": "Ce dossier est vide.",
       "footer": "Partagé avec Rave"
-    }
+    },
+    "insertInNote": "Insérer depuis Fichiers",
+    "linkToFile": "{count, plural, =0 {Lien vers le fichier} one {Lien vers le fichier} other {Liens vers les fichiers}}",
+    "linkToFileHint": "Un lien vers le fichier dans Fichiers l’ouvre tel qu’il est alors, même après des modifications ; Joindre garde le fichier dans la note tel qu’il est maintenant"
   },
   "imageMenu": {
     "label": "Image",
@@ -6150,7 +6153,10 @@
         "purple": "Violet",
         "pink": "Rose",
         "grey": "Gris"
-      }
+      },
+      "insertFromFiles": "Insérer depuis Fichiers",
+      "openAttachment": "Ouvrir la pièce jointe",
+      "openFile": "Ouvrir le fichier"
     },
     "sidePanel": "Panneau latéral",
     "notesInside": "Notes à l’intérieur",
@@ -6178,6 +6184,8 @@
       "pin": "Épingler l’onglet",
       "unpin": "Détacher l’onglet",
       "pinned": "Épinglé"
-    }
+    },
+    "fileGone": "Ce fichier n’est plus dans Fichiers",
+    "attachFailed": "Impossible de joindre {name} : {error}"
   }
 }

@@ -5940,7 +5940,10 @@
       "path": "Mapper",
       "emptyFolder": "Mappen er tom.",
       "footer": "Delt med Rave"
-    }
+    },
+    "insertInNote": "Indsæt fra Filer",
+    "linkToFile": "{count, plural, =0 {Link til filen} one {Link til filen} other {Link til filerne}}",
+    "linkToFileHint": "Et link til filen i Filer åbner den, som den er til den tid, også efter senere ændringer; Vedhæft gemmer filen i noten, som den er nu"
   },
   "imageMenu": {
     "label": "Billede",
@@ -6150,7 +6153,10 @@
         "purple": "Lilla",
         "pink": "Pink",
         "grey": "Grå"
-      }
+      },
+      "insertFromFiles": "Indsæt fra Filer",
+      "openAttachment": "Åbn vedhæftning",
+      "openFile": "Åbn fil"
     },
     "sidePanel": "Sidepanel",
     "notesInside": "Noter i den",
@@ -6178,6 +6184,8 @@
       "pin": "Fastgør fane",
       "unpin": "Frigør fane",
       "pinned": "Fastgjort"
-    }
+    },
+    "fileGone": "Filen findes ikke længere i Filer",
+    "attachFailed": "Kunne ikke vedhæfte {name}: {error}"
   }
 }

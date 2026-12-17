@@ -10,7 +10,7 @@
 //!   `<tr>`, `<th>`, `<td>` (`colspan`, `rowspan`, and the colours above),
 //!   and inside them the inline tags Markdown cannot reach in HTML:
 //!   `<strong>`, `<b>`, `<em>`, `<i>`, `<s>`, `<del>`, `<code>` and `<a>`
-//!   with an `http(s):`, `mailto:`, `note:`, `attachment:` or `#` link.
+//!   with an `http(s):`, `mailto:`, `note:`, `attachment:`, `files:` or `#` link.
 //!
 //! Every other tag, comment or declaration is written as text (its `<`
 //! becomes `&lt;`), and a tag of the subset keeps only the attributes it
@@ -274,7 +274,7 @@ pub fn strip_theme_colours(body: &str) -> Cow<'_, str> {
 pub fn href_ok(v: &str) -> bool {
     let v = v.trim();
     let lower = v.to_ascii_lowercase();
-    ["http://", "https://", "mailto:", "note:", "attachment:", "#"].iter().any(|p| lower.starts_with(p)) && !v.chars().any(|c| c.is_control())
+    ["http://", "https://", "mailto:", "note:", "attachment:", "files:", "#"].iter().any(|p| lower.starts_with(p)) && !v.chars().any(|c| c.is_control())
 }
 
 fn escape_attr(v: &str) -> String {
@@ -506,6 +506,7 @@ mod tests {
         assert_eq!(sanitize("<mark style=\"background-color:#ff0\">a</mark>"), "<mark style=\"background-color:#ff0\">a</mark>");
         assert_eq!(sanitize("<a href=\"javascript:alert(1)\">x</a>"), "<a>x</a>");
         assert_eq!(sanitize("<a href=\"note:abc123DEF456\" target=\"_blank\">x</a>"), "<a href=\"note:abc123DEF456\">x</a>");
+        assert_eq!(sanitize("<a href=\"files:42\">x</a>"), "<a href=\"files:42\">x</a>");
         assert_eq!(sanitize("<td rowspan=\"3\" colspan=\"x\">a</td>"), "<td rowspan=\"3\">a</td>");
         assert_eq!(sanitize("<b onmouseover=alert(1)>x</b>"), "<b>x</b>");
     }

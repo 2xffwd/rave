@@ -17,6 +17,11 @@ describe("safeNoteHref", () => {
     expect(safeNoteHref("#part")).toBe("#part");
   });
 
+  it("keeps a link to a file of My files by its number only", () => {
+    expect(safeNoteHref("files:42")).toBe("files:42");
+    for (const bad of ["files:", "files:0", "files:-1", "files:4a", "files:../x", "file:42", "files://42"]) expect(safeNoteHref(bad), bad).toBeNull();
+  });
+
   it("refuses script, data and hidden schemes", () => {
     for (const bad of [
       "javascript:alert(1)",
@@ -36,6 +41,17 @@ describe("safeNoteHref", () => {
     ]) {
       expect(safeNoteHref(bad), String(bad)).toBeNull();
     }
+  });
+});
+
+describe("links to files", () => {
+  it("shows a file of My files as a link the app opens, and edits it back as files:<id>", () => {
+    const out = html("The [report](files:42) and the [scan](attachment:att1).");
+    expect(out).toContain('data-file-link="42"');
+    expect(out).toContain('href="#files-42"');
+    expect(out).not.toContain('href="files:');
+    expect(canEditFormatted("The [report](files:42).")).toBe(true);
+    expect(docToNote(noteToDoc("The [report](files:42) and the [scan](attachment:att1)."))).toBe("The [report](files:42) and the [scan](attachment:att1).");
   });
 });
 

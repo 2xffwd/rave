@@ -65,6 +65,7 @@ import type { NoteDetail } from "@/types/generated/NoteDetail";
 import { NoteBody } from "./NoteBody";
 import { NoteIcon, NoteIconPicker, noteKindIcon } from "./NoteIcon";
 import { NoteToolbar } from "./NoteToolbar";
+import { fileTargetOf, NoteFileViewer, useNoteFileInsert, type NoteFileTarget } from "./NoteFiles";
 import { linkTargetAt, MermaidCodeBlock, NoteFind, NoteLinks, NoteTopEdge, OPEN_LINK_EVENT, setFind, type LinkTarget, type OpenLinkDetail } from "./noteEditorExtras";
 import { openNoteProps, type OpenHow } from "./noteOpen";
 
@@ -208,6 +209,10 @@ export function NoteEditor({
   const editorRef = useRef<Editor | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const titleRef = useRef<HTMLInputElement | null>(null);
+  const files = useNoteFileInsert(id, editorRef);
+  // An attachment or a file of My files a link points at, open in the viewer.
+  const [viewing, setViewing] = useState<NoteFileTarget | null>(null);
+  const closeViewer = useCallback(() => setViewing(null), []);
 
   // What the server has (as last read or saved; a ref for the saves, state for what is shown),
   // the etag of that, and the latest typed text.
@@ -348,8 +353,9 @@ export function NoteEditor({
         return;
       }
       const href = target.href;
+      const file = fileTargetOf(href);
       if (href.startsWith("note:")) onOpenNote(href.slice(5), how);
-      else if (href.startsWith("attachment:")) window.open(attachmentUrl(href.slice(11)), "_blank", "noopener");
+      else if (file) setViewing(file);
       else if (href.startsWith("#")) return;
       else window.open(href, "_blank", "noopener,noreferrer");
     },
@@ -408,9 +414,9 @@ export function NoteEditor({
         setBody(noteText.current.next(doc));
         typed();
       },
-      toolbar: (editor, parts) => <NoteToolbarWithLink editor={editor} parts={parts} onOpen={openTarget} />,
+      toolbar: (editor, parts) => <NoteToolbarWithLink editor={editor} parts={parts} onOpen={openTarget} onInsertFile={files.insertFromFiles} />,
     }),
-    [typed, note.body, t, openTarget],
+    [typed, note.body, t, openTarget, files.insertFromFiles],
   );
   const uploadImage = useCallback(
     async (file: File) => {
@@ -827,6 +833,8 @@ export function NoteEditor({
             onChange={noop}
             notes={notesOptions}
             onImageUpload={uploadImage}
+            imageSources={files.imageSources}
+            pickedImage={files.pickedImage}
             placeholder={t("placeholder")}
             className="min-h-0 flex-1"
             header={titleBlock}
@@ -854,7 +862,7 @@ export function NoteEditor({
                   <code>{body}</code>
                 </pre>
               ) : (
-                <NoteBody markdown={body} onOpenNote={onOpenNote} className="px-4 py-3" />
+                <NoteBody markdown={body} onOpenNote={onOpenNote} onOpenFile={setViewing} className="px-4 py-3" />
               )}
             </div>
           </div>
@@ -939,13 +947,25 @@ export function NoteEditor({
           <Info className="size-4" />
         </Button>
       </footer>
+      {files.dialog}
+      {viewing && <NoteFileViewer target={viewing} attachments={note.attachments} onClose={closeViewer} />}
       {iconPicker && <NoteIconPicker anchor={iconPicker} onPick={(icon) => setIcon.mutate({ id, icon })} onClose={() => setIconPicker(null)} />}
     </article>
   );
 }
 
 /** The toolbar with the "open" chip for the link the cursor is in. */
-function NoteToolbarWithLink({ editor, parts, onOpen }: { editor: Editor; parts: Parameters<NonNullable<NotesEditorOptions["toolbar"]>>[1]; onOpen: (t: LinkTarget) => void }) {
+function NoteToolbarWithLink({
+  editor,
+  parts,
+  onOpen,
+  onInsertFile,
+}: {
+  editor: Editor;
+  parts: Parameters<NonNullable<NotesEditorOptions["toolbar"]>>[1];
+  onOpen: (t: LinkTarget) => void;
+  onInsertFile: (() => void) | null;
+}) {
   const t = useTranslations("notes.editor");
   const [target, setTarget] = useState<LinkTarget | null>(null);
   useEffect(() => {
@@ -966,8 +986,12 @@ function NoteToolbarWithLink({ editor, parts, onOpen }: { editor: Editor; parts:
       ? t("openNamed", { name: target.wiki })
       : target.href.startsWith("note:")
         ? t("openNote")
-        : t("openNamed", { name: target.href.replace(/^(https?:\/\/|mailto:)/, "").slice(0, 40) });
-  return <NoteToolbar editor={editor} parts={parts} openLink={target ? { label, open: () => onOpen(target) } : null} />;
+        : target.href.startsWith("attachment:")
+          ? t("openAttachment")
+          : target.href.startsWith("files:")
+            ? t("openFile")
+            : t("openNamed", { name: target.href.replace(/^(https?:\/\/|mailto:)/, "").slice(0, 40) });
+  return <NoteToolbar editor={editor} parts={parts} openLink={target ? { label, open: () => onOpen(target) } : null} onInsertFile={onInsertFile} />;
 }
 
 const noop = () => {};

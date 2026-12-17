@@ -57,7 +57,7 @@ function isPsdFile(entry: Pick<FileEntry, "mime" | "name">): boolean {
 }
 
 /** Pictures every browser shows, inserted from their own bytes. */
-function isWebImage(entry: Pick<FileEntry, "mime" | "name">): boolean {
+export function isWebImage(entry: Pick<FileEntry, "mime" | "name">): boolean {
   return /^image\/(png|jpeg|gif|webp)$/i.test(entry.mime) || (!entry.mime.startsWith("image/") && /\.(png|jpe?g|gif|webp)$/i.test(entry.name));
 }
 
@@ -108,11 +108,17 @@ export async function fileImageForInserting(entry: FileEntry): Promise<File> {
  * With `mode="chat"` (the chat composer's "+") any file up to the chat
  * limit can be picked, and on the Immich tab photos only (their preview is
  * sent; videos are not offered, with a hint saying so).
+ *
+ * With `mode="note"` (Notes' *Insert from Files*) any file of any size can
+ * be picked (the server shares its bytes with the note, nothing is sent
+ * again): *Attach* gives them to `onAttach`, *Link to the file* to
+ * `onLinkFiles` (a link that follows the file's later changes).
  */
 export function AttachFromFilesDialog({
   onAttach,
   onAttachImmich,
   onInsertLinks,
+  onLinkFiles,
   onClose,
   mode = "attach",
   tab: initialTab = "files",
@@ -121,19 +127,21 @@ export function AttachFromFilesDialog({
   onAttach: (files: FileEntry[]) => void;
   onAttachImmich?: (assets: ImmichAsset[]) => void;
   onInsertLinks?: (files: FileEntry[]) => void;
+  onLinkFiles?: (files: FileEntry[]) => void;
   onClose: () => void;
-  mode?: "attach" | "insertImages" | "chat";
+  mode?: "attach" | "insertImages" | "chat" | "note";
   tab?: "files" | "immich";
   filesTab?: boolean;
 }) {
   const t = useTranslations("files");
   const inserting = mode === "insertImages";
   const chat = mode === "chat";
+  const note = mode === "note";
   const limit = chat ? MAX_CHAT_UPLOAD : MAX_ATTACHMENT_BYTES;
   const fits = chat ? chatSendable : attachable;
   const heicPreview = useServerCapability("heic_preview", false);
   const immich = useImmichAccount();
-  const immichOn = !!onAttachImmich && !!immich.data?.account?.can_download;
+  const immichOn = !note && !!onAttachImmich && !!immich.data?.account?.can_download;
   const [tab, setTab] = useState<"files" | "immich">(filesTab ? initialTab : "immich");
   const [pickedImmich, setPickedImmich] = useState<Map<string, ImmichAsset>>(new Map());
   const toggleImmich = (a: ImmichAsset) =>
@@ -156,8 +164,9 @@ export function AttachFromFilesDialog({
   const path = list.data?.path ?? [];
   const [picked, setPicked] = useState<Map<number, FileEntry>>(new Map());
 
-  const pickable = (f: FileEntry) => (inserting ? insertableImage(f, heicPreview) : fits(f) || (!chat && !!onInsertLinks));
-  const allAttachable = [...picked.values()].every(inserting ? (f: FileEntry) => insertableImage(f, heicPreview) : fits);
+  const pickable = (f: FileEntry) =>
+    note ? f.kind === "file" : inserting ? insertableImage(f, heicPreview) : fits(f) || (!chat && !!onInsertLinks);
+  const allAttachable = note || [...picked.values()].every(inserting ? (f: FileEntry) => insertableImage(f, heicPreview) : fits);
   const toggle = (f: FileEntry) =>
     setPicked((m) => {
       const next = new Map(m);
@@ -170,7 +179,7 @@ export function AttachFromFilesDialog({
 
   return (
     <Dialog
-      title={inserting ? t("insertImages") : t("attachFromFiles")}
+      title={inserting ? t("insertImages") : note ? t("insertInNote") : t("attachFromFiles")}
       onClose={onClose}
       size="lg"
       testId="attach-from-files"
@@ -186,7 +195,18 @@ export function AttachFromFilesDialog({
           <Button variant="outline" onClick={onClose}>
             {tc("cancel")}
           </Button>
-          {onInsertLinks && !inserting && !chat && tab === "files" && (
+          {note && onLinkFiles && (
+            <Button
+              variant="outline"
+              disabled={picked.size === 0}
+              onClick={() => onLinkFiles([...picked.values()])}
+              title={t("linkToFileHint")}
+              data-testid="attach-from-files-link-live"
+            >
+              {t("linkToFile", { count: picked.size })}
+            </Button>
+          )}
+          {onInsertLinks && !inserting && !chat && !note && tab === "files" && (
             <Button
               variant="outline"
               disabled={picked.size === 0}
@@ -298,7 +318,9 @@ export function AttachFromFilesDialog({
                       <span className="block truncate text-xs text-muted-foreground">
                         {fileSize(f.size)} · {fileDate(f.modified_at)}
                         {searching && f.path ? ` · ${f.path}` : ""}
-                        {inserting
+                        {note
+                          ? null
+                          : inserting
                           ? !pickable(f) && ` · ${isWebImage(f) ? t("tooLargeToAttach", { max: formatFileSize(MAX_ATTACHMENT_BYTES) }) : t("notAPicture")}`
                           : !fits(f) && ` · ${onInsertLinks && !chat ? t("share.tooLargeLinkOnly") : t("tooLargeToAttach", { max: formatFileSize(limit) })}`}
                       </span>

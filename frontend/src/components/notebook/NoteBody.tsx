@@ -5,11 +5,12 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { findWikiLinkNote } from "@/hooks/useNotebook";
 import { errorMessage } from "@/lib/apiErrors";
-import { noteBlocks } from "@/lib/notebook";
+import { attachmentIdOfUrl, noteBlocks } from "@/lib/notebook";
 import { renderMermaid } from "@/lib/mermaid";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { openHowFromEvent, type OpenHow } from "./noteOpen";
+import type { NoteFileTarget } from "./NoteFiles";
 
 const isDark = () => typeof document !== "undefined" && document.documentElement.classList.contains("dark");
 
@@ -63,15 +64,43 @@ export function MermaidBlock({ source }: { source: string }) {
 
 /**
  * A note's text as shown (not edited): its Markdown as safe HTML, Mermaid
- * blocks as diagrams; a link to another note opens it here.
+ * blocks as diagrams; a link to another note opens it here. With
+ * `onOpenFile`, a link to an attachment or to a file of My files opens in
+ * the app's viewer (without it an attachment opens in a new browser tab).
  */
-export function NoteBody({ markdown, onOpenNote, className }: { markdown: string; onOpenNote: (id: string, how?: OpenHow) => void; className?: string }) {
+export function NoteBody({
+  markdown,
+  onOpenNote,
+  onOpenFile,
+  className,
+}: {
+  markdown: string;
+  onOpenNote: (id: string, how?: OpenHow) => void;
+  onOpenFile?: (target: NoteFileTarget) => void;
+  className?: string;
+}) {
   // The HTML objects are made once per text: React 19 writes the HTML again for a new object, which
   // would drop a selection in the note on any re-render.
   const blocks = useMemo(() => noteBlocks(markdown).map((b) => (b.kind === "html" ? { ...b, inner: { __html: b.html } } : b)), [markdown]);
   const t = useTranslations("notes");
   // A click opens the note here; Ctrl/⌘+click or a middle click in a new tab.
   const onClick = (e: MouseEvent) => {
+    const link = (e.target as HTMLElement).closest("a");
+    const file = link?.getAttribute("data-file-link");
+    const attachment = attachmentIdOfUrl(link?.getAttribute("href"));
+    if (file) {
+      e.preventDefault();
+      onOpenFile?.({ file: Number(file) });
+      return;
+    }
+    // An attachment: a plain click in the viewer; Ctrl+click or a middle click as the browser does (a new tab).
+    if (attachment) {
+      if (onOpenFile && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        e.preventDefault();
+        onOpenFile({ attachment });
+      }
+      return;
+    }
     const a = (e.target as HTMLElement).closest("a[data-note-link], a[data-note-ref]");
     if (!a) return;
     e.preventDefault();

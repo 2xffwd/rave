@@ -12,6 +12,7 @@ import {
   Code,
   Eraser,
   ExternalLink,
+  FolderOpen,
   Highlighter,
   IndentDecrease,
   IndentIncrease,
@@ -260,9 +261,20 @@ function useToolbarState(editor: Editor) {
  * The notes editor's toolbar: text style, bold, italic, underline, colour,
  * highlight, lists, links, pictures, tables, and (in the ⋯ menu when the
  * pane is narrow) strikethrough, inline code, indent, quote, code block,
- * rule. `openLink`: the link the cursor is in, to open.
+ * rule. `openLink`: the link the cursor is in, to open. `onInsertFile`:
+ * *Insert from Files* (null when Files is off).
  */
-export function NoteToolbar({ editor, parts, openLink }: { editor: Editor; parts: NotesToolbarParts; openLink: { label: string; open: () => void } | null }) {
+export function NoteToolbar({
+  editor,
+  parts,
+  openLink,
+  onInsertFile = null,
+}: {
+  editor: Editor;
+  parts: NotesToolbarParts;
+  openLink: { label: string; open: () => void } | null;
+  onInsertFile?: (() => void) | null;
+}) {
   const t = useTranslations("notes.editor");
   const tc = useTranslations("compose.editor");
   const s = useToolbarState(editor);
@@ -276,6 +288,7 @@ export function NoteToolbar({ editor, parts, openLink }: { editor: Editor; parts
 
   const phone = isPhone;
   const rare = [
+    ...(phone && onInsertFile ? [{ key: "insertFromFiles", icon: <FolderOpen className="size-4" />, title: t("insertFromFiles"), run: onInsertFile }] : []),
     ...(phone
       ? [{ key: "removeColour", icon: <PaintbrushVertical className="size-4" />, title: t("removeColour"), run: () => chain().unsetColor().unsetBackgroundColor().unsetHighlight().run() }]
       : []),
@@ -442,6 +455,11 @@ export function NoteToolbar({ editor, parts, openLink }: { editor: Editor; parts
           <LinkIcon className="size-4" />
         </ToolbarButton>
         {parts.imageButton}
+        {onInsertFile && !phone && (
+          <ToolbarButton onClick={onInsertFile} title={t("insertFromFiles")}>
+            <FolderOpen className="size-4" />
+          </ToolbarButton>
+        )}
         {/* On a phone the table's menu is in ⋯, so the toolbar keeps to two rows. */}
         {!phone && (
           <MenuButton title={t("table")} active={s.table} testId="note-table-menu" menu={tableItems}>

@@ -5940,7 +5940,10 @@
       "path": "Ordner",
       "emptyFolder": "Dieser Ordner ist leer.",
       "footer": "Geteilt mit Rave"
-    }
+    },
+    "insertInNote": "Aus Dateien einfügen",
+    "linkToFile": "{count, plural, =0 {Auf die Datei verlinken} one {Auf die Datei verlinken} other {Auf die Dateien verlinken}}",
+    "linkToFileHint": "Ein Link auf die Datei in Dateien öffnet sie so, wie sie dann ist, auch nach späteren Änderungen; Anhängen behält die Datei in der Notiz, wie sie jetzt ist"
   },
   "imageMenu": {
     "label": "Bild",
@@ -6150,7 +6153,10 @@
         "purple": "Lila",
         "pink": "Pink",
         "grey": "Grau"
-      }
+      },
+      "insertFromFiles": "Aus Dateien einfügen",
+      "openAttachment": "Anhang öffnen",
+      "openFile": "Datei öffnen"
     },
     "sidePanel": "Seitenleiste",
     "notesInside": "Notizen darin",
@@ -6178,6 +6184,8 @@
       "pin": "Tab anheften",
       "unpin": "Tab lösen",
       "pinned": "Angeheftet"
-    }
+    },
+    "fileGone": "Diese Datei ist nicht mehr in Dateien",
+    "attachFailed": "{name} konnte nicht angehängt werden: {error}"
   }
 }

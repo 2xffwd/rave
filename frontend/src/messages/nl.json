@@ -5940,7 +5940,10 @@
       "path": "Mappen",
       "emptyFolder": "Deze map is leeg.",
       "footer": "Gedeeld met Rave"
-    }
+    },
+    "insertInNote": "Invoegen uit Bestanden",
+    "linkToFile": "{count, plural, =0 {Naar het bestand linken} one {Naar het bestand linken} other {Naar de bestanden linken}}",
+    "linkToFileHint": "Een link naar het bestand in Bestanden opent het zoals het dan is, ook na latere wijzigingen; Bijvoegen bewaart het bestand in de notitie zoals het nu is"
   },
   "imageMenu": {
     "label": "Afbeelding",
@@ -6150,7 +6153,10 @@
         "purple": "Paars",
         "pink": "Roze",
         "grey": "Grijs"
-      }
+      },
+      "insertFromFiles": "Invoegen uit Bestanden",
+      "openAttachment": "Bijlage openen",
+      "openFile": "Bestand openen"
     },
     "sidePanel": "Zijpaneel",
     "notesInside": "Notities erin",
@@ -6178,6 +6184,8 @@
       "pin": "Tabblad vastzetten",
       "unpin": "Tabblad losmaken",
       "pinned": "Vastgezet"
-    }
+    },
+    "fileGone": "Dit bestand staat niet meer in Bestanden",
+    "attachFailed": "{name} kon niet worden bijgevoegd: {error}"
   }
 }

@@ -29,7 +29,8 @@ export function isUnrenderedType(sourceType: string | null | undefined): boolean
 /**
  * The address a link in a note may have, or null when it must not be
  * followed: the web (http, https), mail (mailto), another note (`note:<id>`),
- * an attachment (`attachment:<id>`) and a place in the page (`#…`). Anything
+ * an attachment (`attachment:<id>`), a file of My files (`files:<id>`, the
+ * file as it is now) and a place in the page (`#…`). Anything
  * else, `javascript:`, `data:`, `vbscript:`, a relative or protocol-relative
  * address, is refused, also when spaces or control characters hide its
  * scheme (`java\tscript:`).
@@ -49,6 +50,10 @@ export function safeNoteHref(raw: string | null | undefined): string | null {
     const id = squashed.slice(scheme.length + 1);
     return NOTE_ID.test(id) ? `${scheme}:${id}` : null;
   }
+  if (scheme === "files") {
+    const id = squashed.slice(6);
+    return /^[1-9]\d{0,15}$/.test(id) ? `files:${id}` : null;
+  }
   return null;
 }
 
@@ -60,6 +65,11 @@ export function attachmentPath(id: string): string {
 /** An attachment's bytes as a URL the browser loads itself (an image's src, a download link). */
 export function attachmentUrl(id: string): string {
   return apiLinkUrl(attachmentPath(id));
+}
+
+/** An office attachment as PDF, for the viewer (capability `office_preview`). */
+export function attachmentPreviewUrl(id: string): string {
+  return apiLinkUrl(`${attachmentPath(id)}/preview.pdf`);
 }
 
 /** The attachment id of a URL `attachmentUrl` made (the editor's pictures), else null. */
@@ -123,6 +133,10 @@ function notePurifier(): Purifier {
       if (href.startsWith("note:")) {
         el.setAttribute("href", `#note-${href.slice(5)}`);
         el.setAttribute("data-note-link", href.slice(5));
+      } else if (href.startsWith("files:")) {
+        // Opened in the app's viewer (NoteBody), never followed by the browser.
+        el.setAttribute("href", `#files-${href.slice(6)}`);
+        el.setAttribute("data-file-link", href.slice(6));
       } else if (href.startsWith("attachment:")) {
         el.setAttribute("href", attachmentUrl(href.slice(11)));
         el.setAttribute("target", "_blank");
@@ -159,13 +173,13 @@ function notePurifier(): Purifier {
 export function sanitizeNoteHtml(html: string): string {
   return notePurifier().sanitize(html, {
     ALLOWED_TAGS: TAGS,
-    ALLOWED_ATTR: [...ATTRS, "loading", "rel", "target", "data-note-link", "data-note-ref"],
+    ALLOWED_ATTR: [...ATTRS, "loading", "rel", "target", "data-note-link", "data-note-ref", "data-file-link"],
     ALLOW_DATA_ATTR: false,
     // Values that are no address (a checklist's box, merged table cells, a list's first number):
     // without this DOMPurify holds them to the URI pattern below and drops them.
     ADD_URI_SAFE_ATTR: ["type", "checked", "disabled", "colspan", "rowspan", "start", "data-note-ref"],
-    // The schemes are checked in the hook (safeNoteHref); this only lets note: and attachment: reach it.
-    ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|note:|attachment:|#|\/)/i,
+    // The schemes are checked in the hook (safeNoteHref); this only lets note:, attachment: and files: reach it.
+    ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|note:|attachment:|files:|#|\/)/i,
   });
 }
 
