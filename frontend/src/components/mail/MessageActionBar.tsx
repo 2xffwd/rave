@@ -65,6 +65,7 @@ import { mutedKey, useMutedMessages, useMuteWithUndo, useUnmuteNow } from "@/hoo
 import { useFollowUpFor, useRemoveFollowUp, useSetFollowUp } from "@/hooks/useFollowUps";
 import { useIdentities } from "@/hooks/useIdentities";
 import { MessageMoreMenu } from "./MessageMoreMenu";
+import { useNoteFromMail } from "@/components/notebook/NoteFromMail";
 import { CreateFilterDialog } from "./CreateFilterDialog";
 import { sourceFromSender, type FilterSource } from "@/lib/filterFromSearch";
 import { useTranslations } from "@/lib/i18n";
@@ -440,6 +441,9 @@ export function MessageActionBar() {
   }, [data, identities]);
 
   // "Make task": a small form prefilled with the subject and a link back here.
+  // Save as note / Add to note… (with Notes on the server).
+  const noteFromMail = useNoteFromMail();
+
   const handleMakeTask = () => {
     if (data) useUiStore.getState().setMakeTaskFor({ folder: activeFolder, uid: data.uid, subject: data.subject ?? "" });
   };
@@ -748,6 +752,14 @@ export function MessageActionBar() {
         }}
         onMakeTask={handleMakeTask}
         onFilterLike={data?.from_address ? () => setFilterSource(sourceFromSender(data.from_address)) : undefined}
+        notes={
+          data && noteFromMail.actions
+            ? {
+                onSave: () => noteFromMail.actions?.save({ folderId: data.folder_id, uid: data.uid }),
+                onAdd: () => noteFromMail.actions?.add({ folderId: data.folder_id, uid: data.uid }),
+              }
+            : undefined
+        }
         mute={data ? { muted: !!mutedThread, onToggle: handleToggleMute } : undefined}
         followUp={
           data
@@ -784,6 +796,7 @@ export function MessageActionBar() {
         }
       />
       {filterSource && <CreateFilterDialog source={filterSource} onClose={() => setFilterSource(null)} />}
+      {noteFromMail.dialog}
     </AnimatedDiv>
     </ActionTooltipProvider>
   );

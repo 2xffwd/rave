@@ -6173,6 +6173,22 @@
       "pin": "Fixar separador",
       "unpin": "Soltar separador",
       "pinned": "Fixado"
+    },
+    "capture": {
+      "saveAsNote": "Guardar como nota",
+      "saveAsNoteHint": "Uma nova nota na Caixa de entrada das Notas com o texto, as imagens e os ficheiros deste email",
+      "addToNote": "Adicionar a uma nota…",
+      "addToNoteTitle": "Adicionar o email a uma nota",
+      "add": "Adicionar",
+      "saved": "Guardado como nota",
+      "added": "Adicionado a «{title}»",
+      "open": "Abrir",
+      "inbox": "Caixa de entrada",
+      "from": "De",
+      "date": "Data",
+      "openEmail": "Abrir o email",
+      "noSubject": "(sem assunto)",
+      "mailGone": "O email já não existe"
     }
   }
 }

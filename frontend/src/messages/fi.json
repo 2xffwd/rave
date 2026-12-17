@@ -6173,6 +6173,22 @@
       "pin": "Kiinnitä välilehti",
       "unpin": "Irrota välilehti",
       "pinned": "Kiinnitetty"
+    },
+    "capture": {
+      "saveAsNote": "Tallenna muistiinpanoksi",
+      "saveAsNoteHint": "Uusi muistiinpano Muistiinpanojen Saapuneet-kansioon tämän sähköpostin tekstillä, kuvilla ja tiedostoilla",
+      "addToNote": "Lisää muistiinpanoon…",
+      "addToNoteTitle": "Lisää sähköposti muistiinpanoon",
+      "add": "Lisää",
+      "saved": "Tallennettu muistiinpanoksi",
+      "added": "Lisätty muistiinpanoon ”{title}”",
+      "open": "Avaa",
+      "inbox": "Saapuneet",
+      "from": "Lähettäjä",
+      "date": "Päivämäärä",
+      "openEmail": "Avaa sähköposti",
+      "noSubject": "(ei aihetta)",
+      "mailGone": "Sähköpostia ei enää ole"
     }
   }
 }

@@ -6173,6 +6173,22 @@
       "pin": "Fissa scheda",
       "unpin": "Sblocca scheda",
       "pinned": "Fissata"
+    },
+    "capture": {
+      "saveAsNote": "Salva come nota",
+      "saveAsNoteHint": "Una nuova nota nella Posta in arrivo di Note con il testo, le immagini e i file di questa email",
+      "addToNote": "Aggiungi a una nota…",
+      "addToNoteTitle": "Aggiungi l’email a una nota",
+      "add": "Aggiungi",
+      "saved": "Salvata come nota",
+      "added": "Aggiunta a «{title}»",
+      "open": "Apri",
+      "inbox": "Posta in arrivo",
+      "from": "Da",
+      "date": "Data",
+      "openEmail": "Apri l’email",
+      "noSubject": "(nessun oggetto)",
+      "mailGone": "L’email non c’è più"
     }
   }
 }

@@ -6173,6 +6173,22 @@
       "pin": "Fäst flik",
       "unpin": "Lossa flik",
       "pinned": "Fäst"
+    },
+    "capture": {
+      "saveAsNote": "Spara som anteckning",
+      "saveAsNoteHint": "En ny anteckning i Inkorgen i Anteckningar med mejlets text, bilder och filer",
+      "addToNote": "Lägg till i anteckning…",
+      "addToNoteTitle": "Lägg till mejlet i en anteckning",
+      "add": "Lägg till",
+      "saved": "Sparat som anteckning",
+      "added": "Tillagt i ”{title}”",
+      "open": "Öppna",
+      "inbox": "Inkorg",
+      "from": "Från",
+      "date": "Datum",
+      "openEmail": "Öppna mejlet",
+      "noSubject": "(inget ämne)",
+      "mailGone": "Mejlet finns inte längre"
     }
   }
 }

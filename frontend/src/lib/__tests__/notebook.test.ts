@@ -15,6 +15,18 @@ describe("safeNoteHref", () => {
     expect(safeNoteHref("note:abc123DEF456")).toBe("note:abc123DEF456");
     expect(safeNoteHref("attachment:x1")).toBe("attachment:x1");
     expect(safeNoteHref("#part")).toBe("#part");
+    // A mail by its Message-ID (a mail saved as a note links back so).
+    expect(safeNoteHref("mid:abc%2F1@mail.example.com")).toBe("mid:abc%2F1@mail.example.com");
+    expect(safeNoteHref("MID:a@b")).toBe("mid:a@b");
+  });
+
+  it("shows a link to a mail as one the click opens in Mail", () => {
+    const html = noteBlocks("[Open the email](mid:offer-1@example.com)")
+      .map((b) => (b.kind === "html" ? b.html : ""))
+      .join("");
+    const a = new DOMParser().parseFromString(html, "text/html").querySelector("a");
+    expect(a?.getAttribute("data-mail-link")).toBe("mid:offer-1@example.com");
+    expect(a?.getAttribute("target")).toBeNull();
   });
 
   it("refuses script, data and hidden schemes", () => {
@@ -30,6 +42,8 @@ describe("safeNoteHref", () => {
       "//evil.example/x",
       "relative/page.html",
       "note:../../x",
+      "mid:",
+      "mid:<x@y>",
       "https:/evil",
       "",
       null,

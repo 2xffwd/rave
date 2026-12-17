@@ -6173,6 +6173,22 @@
       "pin": "Tabblad vastzetten",
       "unpin": "Tabblad losmaken",
       "pinned": "Vastgezet"
+    },
+    "capture": {
+      "saveAsNote": "Opslaan als notitie",
+      "saveAsNoteHint": "Een nieuwe notitie in het Postvak IN van Notities met de tekst, afbeeldingen en bestanden van deze e-mail",
+      "addToNote": "Aan notitie toevoegen…",
+      "addToNoteTitle": "De e-mail aan een notitie toevoegen",
+      "add": "Toevoegen",
+      "saved": "Opgeslagen als notitie",
+      "added": "Toegevoegd aan ‘{title}’",
+      "open": "Openen",
+      "inbox": "Postvak IN",
+      "from": "Van",
+      "date": "Datum",
+      "openEmail": "De e-mail openen",
+      "noSubject": "(geen onderwerp)",
+      "mailGone": "De e-mail bestaat niet meer"
     }
   }
 }

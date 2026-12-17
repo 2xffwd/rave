@@ -6173,6 +6173,22 @@
       "pin": "Tab anheften",
       "unpin": "Tab lösen",
       "pinned": "Angeheftet"
+    },
+    "capture": {
+      "saveAsNote": "Als Notiz speichern",
+      "saveAsNoteHint": "Eine neue Notiz im Eingang von Notizen mit Text, Bildern und Dateien dieser E-Mail",
+      "addToNote": "Zu Notiz hinzufügen…",
+      "addToNoteTitle": "E-Mail zu einer Notiz hinzufügen",
+      "add": "Hinzufügen",
+      "saved": "Als Notiz gespeichert",
+      "added": "Zu „{title}“ hinzugefügt",
+      "open": "Öffnen",
+      "inbox": "Eingang",
+      "from": "Von",
+      "date": "Datum",
+      "openEmail": "E-Mail öffnen",
+      "noSubject": "(kein Betreff)",
+      "mailGone": "Die E-Mail ist nicht mehr vorhanden"
     }
   }
 }

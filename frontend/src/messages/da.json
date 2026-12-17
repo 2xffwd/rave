@@ -6173,6 +6173,22 @@
       "pin": "Fastgør fane",
       "unpin": "Frigør fane",
       "pinned": "Fastgjort"
+    },
+    "capture": {
+      "saveAsNote": "Gem som note",
+      "saveAsNoteHint": "En ny note i Indbakken i Noter med mailens tekst, billeder og filer",
+      "addToNote": "Føj til note…",
+      "addToNoteTitle": "Føj mailen til en note",
+      "add": "Tilføj",
+      "saved": "Gemt som note",
+      "added": "Føjet til “{title}”",
+      "open": "Åbn",
+      "inbox": "Indbakke",
+      "from": "Fra",
+      "date": "Dato",
+      "openEmail": "Åbn mailen",
+      "noSubject": "(intet emne)",
+      "mailGone": "Mailen findes ikke længere"
     }
   }
 }

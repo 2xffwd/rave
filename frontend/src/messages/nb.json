@@ -6173,6 +6173,22 @@
       "pin": "Fest fane",
       "unpin": "Løsne fane",
       "pinned": "Festet"
+    },
+    "capture": {
+      "saveAsNote": "Lagre som notat",
+      "saveAsNoteHint": "Et nytt notat i Innboksen i Notater med e-postens tekst, bilder og filer",
+      "addToNote": "Legg til i notat…",
+      "addToNoteTitle": "Legg til e-posten i et notat",
+      "add": "Legg til",
+      "saved": "Lagret som notat",
+      "added": "Lagt til i «{title}»",
+      "open": "Åpne",
+      "inbox": "Innboks",
+      "from": "Fra",
+      "date": "Dato",
+      "openEmail": "Åpne e-posten",
+      "noSubject": "(uten emne)",
+      "mailGone": "E-posten finnes ikke lenger"
     }
   }
 }

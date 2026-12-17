@@ -6173,6 +6173,22 @@
       "pin": "Pin tab",
       "unpin": "Unpin tab",
       "pinned": "Pinned"
+    },
+    "capture": {
+      "saveAsNote": "Save as note",
+      "saveAsNoteHint": "A new note in the Notes Inbox with this email's text, pictures and files",
+      "addToNote": "Add to note…",
+      "addToNoteTitle": "Add the email to a note",
+      "add": "Add",
+      "saved": "Saved as a note",
+      "added": "Added to “{title}”",
+      "open": "Open",
+      "inbox": "Inbox",
+      "from": "From",
+      "date": "Date",
+      "openEmail": "Open the email",
+      "noSubject": "(no subject)",
+      "mailGone": "The email is no longer there"
     }
   }
 }

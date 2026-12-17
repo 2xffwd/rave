@@ -56,6 +56,7 @@ import { apiGet } from "@/lib/api";
 import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
 import { appLocale } from "@/lib/dateLocale";
 import { attachmentUrl, isUnrenderedType } from "@/lib/notebook";
+import { openMailLink } from "@/lib/notesCapture";
 import { canEditFormatted, isAllowedNoteUri, noteEditorExtensions, notePastedHtml, NoteText, noteToEditorHtml } from "@/lib/notebookMarkdown";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -348,6 +349,7 @@ export function NoteEditor({
       const href = target.href;
       if (href.startsWith("note:")) onOpenNote(href.slice(5), how);
       else if (href.startsWith("attachment:")) window.open(attachmentUrl(href.slice(11)), "_blank", "noopener");
+      else if (href.startsWith("mid:")) void openMailLink(href);
       else if (href.startsWith("#")) return;
       else window.open(href, "_blank", "noopener,noreferrer");
     },
@@ -921,6 +923,7 @@ export function NoteEditor({
 /** The toolbar with the "open" chip for the link the cursor is in. */
 function NoteToolbarWithLink({ editor, parts, onOpen }: { editor: Editor; parts: Parameters<NonNullable<NotesEditorOptions["toolbar"]>>[1]; onOpen: (t: LinkTarget) => void }) {
   const t = useTranslations("notes.editor");
+  const tc = useTranslations("notes.capture");
   const [target, setTarget] = useState<LinkTarget | null>(null);
   useEffect(() => {
     const update = () => {
@@ -940,7 +943,9 @@ function NoteToolbarWithLink({ editor, parts, onOpen }: { editor: Editor; parts:
       ? t("openNamed", { name: target.wiki })
       : target.href.startsWith("note:")
         ? t("openNote")
-        : t("openNamed", { name: target.href.replace(/^(https?:\/\/|mailto:)/, "").slice(0, 40) });
+        : target.href.startsWith("mid:")
+          ? tc("openEmail")
+          : t("openNamed", { name: target.href.replace(/^(https?:\/\/|mailto:)/, "").slice(0, 40) });
   return <NoteToolbar editor={editor} parts={parts} openLink={target ? { label, open: () => onOpen(target) } : null} />;
 }
 

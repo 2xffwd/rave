@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AlarmClock, AlarmClockOff, Bell, BellOff, BellRing, Download, FileArchive, ListFilter, ListTodo, MoreHorizontal, Printer } from "lucide-react";
+import { AlarmClock, AlarmClockOff, Bell, BellOff, BellRing, Download, FileArchive, FilePlus2, ListFilter, ListTodo, MoreHorizontal, NotebookPen, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ActionTooltip } from "./ActionTooltip";
 import { DemoLockedMenuItem, useDemo } from "@/components/shared/DemoLocked";
@@ -41,10 +41,18 @@ export interface MoreMenuFollowUp {
   onRemove: () => void;
 }
 
+/** Save the open message in Notes (only with Notes on the server). */
+export interface MoreMenuNotes {
+  /** A new note in the Inbox. */
+  onSave: () => void;
+  /** At the end of a note picked next. */
+  onAdd: () => void;
+}
+
 /**
  * The reading pane's "⋯" menu: Snooze (and Unsnooze in the Snoozed folder),
- * Mute, the follow-up reminder, Print, Download (.eml), Export conversation (mbox), Make task
- * and Filter messages like this. The snooze picker opens under the same button, also
+ * Mute, the follow-up reminder, Print, Download (.eml), Export conversation (mbox), Make task,
+ * Save as note and Add to note… (with Notes on) and Filter messages like this. The snooze picker opens under the same button, also
  * from the snooze shortcut (the store's `snoozeMenuOpen`). In a narrow bar
  * the last bar buttons come first (`extraItems`).
  */
@@ -61,6 +69,7 @@ export function MessageMoreMenu({
   onExportMbox,
   onMakeTask,
   onFilterLike,
+  notes,
   mute,
   followUp,
   extraItems = [],
@@ -81,6 +90,7 @@ export function MessageMoreMenu({
   onMakeTask: () => void;
   /** Open the filter editor with the message's sender as the condition. */
   onFilterLike?: () => void;
+  notes?: MoreMenuNotes;
   mute?: MoreMenuMute;
   followUp?: MoreMenuFollowUp;
   /** Bar buttons that did not fit, shown first. */
@@ -92,6 +102,7 @@ export function MessageMoreMenu({
   const tm = useTranslations("mute");
   const tf = useTranslations("followUp");
   const tx = useTranslations("mboxExport");
+  const tn = useTranslations("notes.capture");
   const demo = useDemo();
   const bindings = useShortcutBindings();
   const snoozeKey = shortcutHint(bindings, "snooze");
@@ -261,6 +272,18 @@ export function MessageMoreMenu({
             <span className="flex-1">{t("makeTask")}</span>
             {makeTaskKey && <kbd className="text-xs text-muted-foreground">{makeTaskKey}</kbd>}
           </button>
+          {notes && (
+            <>
+              <button type="button" role="menuitem" data-menu-item title={tn("saveAsNoteHint")} onClick={() => run(notes.onSave)} className={ITEM_CLASS}>
+                <NotebookPen className="size-3.5" />
+                <span className="flex-1">{tn("saveAsNote")}</span>
+              </button>
+              <button type="button" role="menuitem" data-menu-item onClick={() => run(notes.onAdd)} className={ITEM_CLASS}>
+                <FilePlus2 className="size-3.5" />
+                <span className="flex-1">{tn("addToNote")}</span>
+              </button>
+            </>
+          )}
           {onFilterLike && (
             <button type="button" role="menuitem" data-menu-item onClick={() => run(onFilterLike)} className={ITEM_CLASS}>
               <ListFilter className="size-3.5" />

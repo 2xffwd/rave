@@ -6173,6 +6173,22 @@
       "pin": "Fijar pestaña",
       "unpin": "Soltar pestaña",
       "pinned": "Fijada"
+    },
+    "capture": {
+      "saveAsNote": "Guardar como nota",
+      "saveAsNoteHint": "Una nota nueva en la Bandeja de entrada de Notas con el texto, las imágenes y los archivos de este correo",
+      "addToNote": "Añadir a una nota…",
+      "addToNoteTitle": "Añadir el correo a una nota",
+      "add": "Añadir",
+      "saved": "Guardado como nota",
+      "added": "Añadido a «{title}»",
+      "open": "Abrir",
+      "inbox": "Bandeja de entrada",
+      "from": "De",
+      "date": "Fecha",
+      "openEmail": "Abrir el correo",
+      "noSubject": "(sin asunto)",
+      "mailGone": "El correo ya no existe"
     }
   }
 }

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { findWikiLinkNote } from "@/hooks/useNotebook";
 import { errorMessage } from "@/lib/apiErrors";
 import { noteBlocks } from "@/lib/notebook";
+import { openMailLink } from "@/lib/notesCapture";
 import { renderMermaid } from "@/lib/mermaid";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -72,6 +73,13 @@ export function NoteBody({ markdown, onOpenNote, className }: { markdown: string
   const t = useTranslations("notes");
   // A click opens the note here; Ctrl/⌘+click or a middle click in a new tab.
   const onClick = (e: MouseEvent) => {
+    // A mail a note links to (`mid:`): opened in Mail, wherever it is now.
+    const mail = (e.target as HTMLElement).closest("a[data-mail-link]");
+    if (mail) {
+      e.preventDefault();
+      void openMailLink(mail.getAttribute("data-mail-link") ?? "");
+      return;
+    }
     const a = (e.target as HTMLElement).closest("a[data-note-link], a[data-note-ref]");
     if (!a) return;
     e.preventDefault();
