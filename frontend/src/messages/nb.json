@@ -6012,7 +6012,9 @@
       "title": "Hopp til notat",
       "placeholder": "Skriv en del av et notats tittel",
       "none": "Ingen notater har den tittelen",
-      "hint": "↑↓ for å velge · Enter for å åpne · Ctrl/⌘+Enter i en ny fane"
+      "hint": "↑↓ for å velge · Enter for å åpne · Ctrl/⌘+Enter i en ny fane",
+      "linkTitle": "Lenke til et notat",
+      "linkHint": "↑↓ for å velge · Enter for å lenke"
     },
     "top": "Øverst i notatboken",
     "places": "{count, plural, one {Sted} other {Steder}}",
@@ -6141,6 +6143,12 @@
       "codeLanguage": "Språk",
       "codePlain": "Ren tekst",
       "codeLanguageOther": "Annet språk…",
+      "slash": {
+        "title": "Sett inn",
+        "none": "Ingenting funnet",
+        "mermaid": "Mermaid-diagram",
+        "noteLink": "Lenke til et notat"
+      },
       "more": "Mer formatering",
       "openHint": "Ctrl+klikk (Cmd+klikk på Mac) på en lenke åpner den",
       "openNote": "Åpne notatet",

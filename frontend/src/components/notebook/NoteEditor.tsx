@@ -45,6 +45,7 @@ import {
   useCreateNote,
   useNote,
   useNoteChildren,
+  useNoteTitles,
   useNoteTag,
   useRestoreNote,
   useSetNoteHidden,
@@ -65,7 +66,9 @@ import { NoteIcon, NoteIconPicker, noteKindIcon } from "./NoteIcon";
 import { NoteToolbar } from "./NoteToolbar";
 import { linkTargetAt, MermaidCodeBlock, NoteFind, NoteLinks, OPEN_LINK_EVENT, setFind, type LinkTarget, type OpenLinkDetail } from "./noteEditorExtras";
 import { openNoteProps, type OpenHow } from "./noteOpen";
+import { NoteJumpDialog } from "./NoteJump";
 import { outlineFromDoc, outlineFromMarkdown, useNoteOutlineStore } from "./noteOutline";
+import { NoteSlash, SlashMenu, useSlashItems } from "./noteSlashMenu";
 
 /** How long typing rests before the note is saved. */
 export const SAVE_DELAY_MS = 1000;
@@ -380,6 +383,7 @@ export function NoteEditor({
         ),
         NoteLinks,
         NoteFind,
+        NoteSlash,
       ],
       isAllowedUri: isAllowedNoteUri,
       pasteHtml: notePastedHtml,
@@ -965,10 +969,28 @@ export function NoteEditor({
   );
 }
 
-/** The toolbar with the "open" chip for the link the cursor is in. */
+/**
+ * The toolbar with the "open" chip for the link the cursor is in, and the
+ * slash menu (with its Link to a note picker).
+ */
 function NoteToolbarWithLink({ editor, parts, onOpen }: { editor: Editor; parts: Parameters<NonNullable<NotesEditorOptions["toolbar"]>>[1]; onOpen: (t: LinkTarget) => void }) {
   const t = useTranslations("notes.editor");
   const [target, setTarget] = useState<LinkTarget | null>(null);
+  const [linking, setLinking] = useState(false);
+  const titles = useNoteTitles(linking).data;
+  const onLinkNote = useCallback(() => setLinking(true), []);
+  const slashItems = useSlashItems({ onLinkNote, onImage: parts.pickImage });
+  /** The note picked goes in as `[[Title]]`; by its id when another note has that title (case aside). */
+  const insertLink = (id: string) => {
+    setLinking(false);
+    const note = titles?.find((n) => n.id === id);
+    if (!note || editor.isDestroyed) return;
+    const lower = note.title.toLocaleLowerCase();
+    const clash = titles!.some((n) => n.id !== id && n.title.toLocaleLowerCase() === lower);
+    const label = note.title.replace(/[[\]|\n]/g, " ").trim();
+    const text = clash || !label ? `[[${id}|${label || id}]]` : `[[${label}]]`;
+    editor.chain().focus().insertContent({ type: "text", text }).run();
+  };
   useEffect(() => {
     const update = () => {
       const { selection } = editor.state;
@@ -988,7 +1010,22 @@ function NoteToolbarWithLink({ editor, parts, onOpen }: { editor: Editor; parts:
       : target.href.startsWith("note:")
         ? t("openNote")
         : t("openNamed", { name: target.href.replace(/^(https?:\/\/|mailto:)/, "").slice(0, 40) });
-  return <NoteToolbar editor={editor} parts={parts} openLink={target ? { label, open: () => onOpen(target) } : null} />;
+  return (
+    <>
+      <NoteToolbar editor={editor} parts={parts} openLink={target ? { label, open: () => onOpen(target) } : null} />
+      <SlashMenu editor={editor} items={slashItems} />
+      {linking && (
+        <NoteJumpDialog
+          purpose="link"
+          onOpen={insertLink}
+          onClose={() => {
+            setLinking(false);
+            editor.commands.focus();
+          }}
+        />
+      )}
+    </>
+  );
 }
 
 const noop = () => {};

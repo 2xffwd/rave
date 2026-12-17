@@ -6012,7 +6012,9 @@
       "title": "Jump to note",
       "placeholder": "Type part of a note's title",
       "none": "No note has that title",
-      "hint": "↑↓ to choose · Enter to open · Ctrl/⌘+Enter in a new tab"
+      "hint": "↑↓ to choose · Enter to open · Ctrl/⌘+Enter in a new tab",
+      "linkTitle": "Link to a note",
+      "linkHint": "↑↓ to choose · Enter to link"
     },
     "top": "Top of the notebook",
     "places": "{count, plural, one {Place} other {Places}}",
@@ -6141,6 +6143,12 @@
       "codeLanguage": "Language",
       "codePlain": "Plain text",
       "codeLanguageOther": "Other language…",
+      "slash": {
+        "title": "Insert",
+        "none": "Nothing found",
+        "mermaid": "Mermaid diagram",
+        "noteLink": "Link to a note"
+      },
       "more": "More formatting",
       "openHint": "Ctrl+click (Cmd+click on a Mac) on a link opens it",
       "openNote": "Open note",

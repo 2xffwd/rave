@@ -6012,7 +6012,9 @@
       "title": "Naar notitie springen",
       "placeholder": "Typ een deel van de titel van een notitie",
       "none": "Geen notitie heeft die titel",
-      "hint": "↑↓ om te kiezen · Enter om te openen · Ctrl/⌘+Enter in een nieuw tabblad"
+      "hint": "↑↓ om te kiezen · Enter om te openen · Ctrl/⌘+Enter in een nieuw tabblad",
+      "linkTitle": "Naar een notitie linken",
+      "linkHint": "↑↓ om te kiezen · Enter om te linken"
     },
     "top": "Bovenaan het notitieboek",
     "places": "{count, plural, one {Plek} other {Plekken}}",
@@ -6141,6 +6143,12 @@
       "codeLanguage": "Taal",
       "codePlain": "Platte tekst",
       "codeLanguageOther": "Andere taal…",
+      "slash": {
+        "title": "Invoegen",
+        "none": "Niets gevonden",
+        "mermaid": "Mermaid-diagram",
+        "noteLink": "Link naar een notitie"
+      },
       "more": "Meer opmaak",
       "openHint": "Ctrl+klik (Cmd+klik op een Mac) op een link opent hem",
       "openNote": "Notitie openen",

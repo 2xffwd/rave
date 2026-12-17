@@ -6012,7 +6012,9 @@
       "title": "Siirry muistiinpanoon",
       "placeholder": "Kirjoita osa muistiinpanon otsikosta",
       "none": "Millään muistiinpanolla ei ole tätä otsikkoa",
-      "hint": "↑↓ valitse · Enter avaa · Ctrl/⌘+Enter uuteen välilehteen"
+      "hint": "↑↓ valitse · Enter avaa · Ctrl/⌘+Enter uuteen välilehteen",
+      "linkTitle": "Linkitä muistiinpanoon",
+      "linkHint": "↑↓ valitse · Enter linkittää"
     },
     "top": "Muistikirjan ylin taso",
     "places": "{count, plural, one {Paikka} other {Paikat}}",
@@ -6141,6 +6143,12 @@
       "codeLanguage": "Kieli",
       "codePlain": "Pelkkä teksti",
       "codeLanguageOther": "Muu kieli…",
+      "slash": {
+        "title": "Lisää",
+        "none": "Mitään ei löytynyt",
+        "mermaid": "Mermaid-kaavio",
+        "noteLink": "Linkki muistiinpanoon"
+      },
       "more": "Lisää muotoilua",
       "openHint": "Ctrl+napsautus (Macissa Cmd+napsautus) linkkiin avaa sen",
       "openNote": "Avaa muistiinpano",

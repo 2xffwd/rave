@@ -6012,7 +6012,9 @@
       "title": "Ir a una nota",
       "placeholder": "Escribe parte del título de una nota",
       "none": "Ninguna nota tiene ese título",
-      "hint": "↑↓ para elegir · Intro para abrir · Ctrl/⌘+Intro en una pestaña nueva"
+      "hint": "↑↓ para elegir · Intro para abrir · Ctrl/⌘+Intro en una pestaña nueva",
+      "linkTitle": "Enlazar a una nota",
+      "linkHint": "↑↓ para elegir · Intro para enlazar"
     },
     "top": "Raíz del cuaderno",
     "places": "{count, plural, one {Sitio} other {Sitios}}",
@@ -6141,6 +6143,12 @@
       "codeLanguage": "Lenguaje",
       "codePlain": "Texto sin formato",
       "codeLanguageOther": "Otro lenguaje…",
+      "slash": {
+        "title": "Insertar",
+        "none": "No se encontró nada",
+        "mermaid": "Diagrama Mermaid",
+        "noteLink": "Enlace a una nota"
+      },
       "more": "Más formato",
       "openHint": "Ctrl+clic (Cmd+clic en Mac) en un enlace lo abre",
       "openNote": "Abrir nota",

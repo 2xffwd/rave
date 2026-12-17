@@ -6012,7 +6012,9 @@
       "title": "Ir para nota",
       "placeholder": "Escreva parte do título de uma nota",
       "none": "Nenhuma nota tem esse título",
-      "hint": "↑↓ para escolher · Enter para abrir · Ctrl/⌘+Enter num novo separador"
+      "hint": "↑↓ para escolher · Enter para abrir · Ctrl/⌘+Enter num novo separador",
+      "linkTitle": "Ligar a uma nota",
+      "linkHint": "↑↓ para escolher · Enter para ligar"
     },
     "top": "Topo do caderno",
     "places": "{count, plural, one {Lugar} other {Lugares}}",
@@ -6141,6 +6143,12 @@
       "codeLanguage": "Linguagem",
       "codePlain": "Texto simples",
       "codeLanguageOther": "Outra linguagem…",
+      "slash": {
+        "title": "Inserir",
+        "none": "Nada encontrado",
+        "mermaid": "Diagrama Mermaid",
+        "noteLink": "Ligação para uma nota"
+      },
       "more": "Mais formatação",
       "openHint": "Ctrl+clique (Cmd+clique no Mac) num link abre-o",
       "openNote": "Abrir nota",

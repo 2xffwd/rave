@@ -6012,7 +6012,9 @@
       "title": "Vai a una nota",
       "placeholder": "Digita parte del titolo di una nota",
       "none": "Nessuna nota ha quel titolo",
-      "hint": "↑↓ per scegliere · Invio per aprire · Ctrl/⌘+Invio in una nuova scheda"
+      "hint": "↑↓ per scegliere · Invio per aprire · Ctrl/⌘+Invio in una nuova scheda",
+      "linkTitle": "Collega a una nota",
+      "linkHint": "↑↓ per scegliere · Invio per collegare"
     },
     "top": "Inizio del quaderno",
     "places": "{count, plural, one {Punto} other {Punti}}",
@@ -6141,6 +6143,12 @@
       "codeLanguage": "Linguaggio",
       "codePlain": "Testo semplice",
       "codeLanguageOther": "Altro linguaggio…",
+      "slash": {
+        "title": "Inserisci",
+        "none": "Nessun risultato",
+        "mermaid": "Diagramma Mermaid",
+        "noteLink": "Link a una nota"
+      },
       "more": "Altra formattazione",
       "openHint": "Ctrl+clic (Cmd+clic su Mac) su un link lo apre",
       "openNote": "Apri nota",

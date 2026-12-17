@@ -6012,7 +6012,9 @@
       "title": "Gå til note",
       "placeholder": "Skriv en del af en notes titel",
       "none": "Ingen note har den titel",
-      "hint": "↑↓ for at vælge · Enter for at åbne · Ctrl/⌘+Enter i en ny fane"
+      "hint": "↑↓ for at vælge · Enter for at åbne · Ctrl/⌘+Enter i en ny fane",
+      "linkTitle": "Link til en note",
+      "linkHint": "↑↓ for at vælge · Enter for at linke"
     },
     "top": "Øverst i notesbogen",
     "places": "{count, plural, one {Sted} other {Steder}}",
@@ -6141,6 +6143,12 @@
       "codeLanguage": "Sprog",
       "codePlain": "Almindelig tekst",
       "codeLanguageOther": "Andet sprog…",
+      "slash": {
+        "title": "Indsæt",
+        "none": "Intet fundet",
+        "mermaid": "Mermaid-diagram",
+        "noteLink": "Link til en note"
+      },
       "more": "Mere formatering",
       "openHint": "Ctrl+klik (Cmd+klik på Mac) på et link åbner det",
       "openNote": "Åbn noten",

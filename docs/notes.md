@@ -27,7 +27,11 @@ the ＋ button makes a new note.
   dropped or picked, saved as attachments of the note), tables (add or delete rows and columns,
   merge and split cells, header rows and cells), and undo and redo; strikethrough, inline code,
   indent, quotes, code blocks with their language and horizontal rules are beside them on a
-  wide screen and under ⋯ on a narrow one. Mermaid diagrams are drawn in the text; *Edit source*
+  wide screen and under ⋯ on a narrow one. Typing `/` at the start of a line or after a space
+  opens the **slash menu**: headings 1–3, bullet, numbered and check lists, a quote, a code
+  block, a Mermaid diagram, a table, a horizontal line, *Link to a note* (pick it by title; it
+  goes in as `[[Title]]`) and *Insert image*. Type after the `/` to narrow it, choose with ↑/↓
+  and Enter or the mouse; Escape closes it and leaves the `/`. Mermaid diagrams are drawn in the text; *Edit source*
   shows their code. In a code block the toolbar has a language dropdown (plain text, Mermaid and
   common languages; *Other language…* takes any name).
 - **Links** open with Ctrl+click (⌘+click on a Mac) or a middle click, or with the *Open* button
@@ -150,7 +154,9 @@ takes the note out of one place; removing its last place puts it in the trash.
 
 ## Links and backlinks
 
-Link to another note with `[text](note:<id>)` (what the editor writes) or `[[Title]]`. Every note
+Link to another note with `[text](note:<id>)` (what the editor writes) or `[[Title]]`; the slash
+menu's *Link to a note* picks the note by title and writes `[[Title]]` (or `[[<id>|Title]]` when
+another note has the same title). Every note
 knows which notes link to it (its *backlinks*). Links inside code do not count.
 
 ## Tags

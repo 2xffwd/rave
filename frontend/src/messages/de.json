@@ -6012,7 +6012,9 @@
       "title": "Zu Notiz springen",
       "placeholder": "Teil eines Notiztitels eingeben",
       "none": "Keine Notiz hat diesen Titel",
-      "hint": "↑↓ zum Auswählen · Enter zum Öffnen · Strg/⌘+Enter in neuem Tab"
+      "hint": "↑↓ zum Auswählen · Enter zum Öffnen · Strg/⌘+Enter in neuem Tab",
+      "linkTitle": "Auf eine Notiz verlinken",
+      "linkHint": "↑↓ zum Auswählen · Enter zum Verlinken"
     },
     "top": "Oberste Ebene des Notizbuchs",
     "places": "{count, plural, one {Stelle} other {Stellen}}",
@@ -6141,6 +6143,12 @@
       "codeLanguage": "Sprache",
       "codePlain": "Nur Text",
       "codeLanguageOther": "Andere Sprache…",
+      "slash": {
+        "title": "Einfügen",
+        "none": "Nichts gefunden",
+        "mermaid": "Mermaid-Diagramm",
+        "noteLink": "Link zu einer Notiz"
+      },
       "more": "Weitere Formatierung",
       "openHint": "Strg+Klick (Cmd+Klick am Mac) auf einen Link öffnet ihn",
       "openNote": "Notiz öffnen",

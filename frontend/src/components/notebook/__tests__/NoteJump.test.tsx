@@ -11,14 +11,14 @@ const TITLES = [
   { id: "h", title: "Home", parent_id: null, icon: null },
 ];
 
-function renderJump() {
+function renderJump(purpose?: "open" | "link") {
   const calls = stubNotebookServer([(c: Call) => (c.method === "GET" && c.path === "/notebook/titles" ? json(200, TITLES) : undefined)]);
   const onOpen = vi.fn();
   const onClose = vi.fn();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <NoteJumpDialog onOpen={onOpen} onClose={onClose} />
+      <NoteJumpDialog onOpen={onOpen} onClose={onClose} purpose={purpose} />
     </QueryClientProvider>,
   );
   return { calls, onOpen, onClose };
@@ -70,5 +70,13 @@ describe("Notes → the jump box", () => {
     fireEvent.change(screen.getByTestId("note-jump-input"), { target: { value: "zzz" } });
     expect(rows()).toHaveLength(0);
     expect(screen.getByTestId("note-jump").textContent).toContain("No note has that title");
+  });
+
+  it("picks a note for a link (Ctrl+Enter too, no tabs)", async () => {
+    const { onOpen } = renderJump("link");
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    expect(screen.getByRole("dialog", { name: "Link to a note" })).toBeTruthy();
+    fireEvent.keyDown(screen.getByTestId("note-jump-input"), { key: "Enter", ctrlKey: true });
+    expect(onOpen).toHaveBeenLastCalledWith("m2", "here");
   });
 });

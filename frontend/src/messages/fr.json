@@ -6012,7 +6012,9 @@
       "title": "Aller à une note",
       "placeholder": "Tapez une partie du titre d'une note",
       "none": "Aucune note n'a ce titre",
-      "hint": "↑↓ pour choisir · Entrée pour ouvrir · Ctrl/⌘+Entrée dans un nouvel onglet"
+      "hint": "↑↓ pour choisir · Entrée pour ouvrir · Ctrl/⌘+Entrée dans un nouvel onglet",
+      "linkTitle": "Lier à une note",
+      "linkHint": "↑↓ pour choisir · Entrée pour lier"
     },
     "top": "Haut du carnet",
     "places": "{count, plural, one {Emplacement} other {Emplacements}}",
@@ -6141,6 +6143,12 @@
       "codeLanguage": "Langage",
       "codePlain": "Texte brut",
       "codeLanguageOther": "Autre langage…",
+      "slash": {
+        "title": "Insérer",
+        "none": "Aucun résultat",
+        "mermaid": "Diagramme Mermaid",
+        "noteLink": "Lien vers une note"
+      },
       "more": "Plus de mise en forme",
       "openHint": "Ctrl+clic (Cmd+clic sur Mac) sur un lien l’ouvre",
       "openNote": "Ouvrir la note",

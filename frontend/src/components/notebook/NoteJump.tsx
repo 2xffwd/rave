@@ -18,9 +18,20 @@ const SHOWN = 50;
  * Enter open the note, Ctrl/⌘+Enter in a new tab. The titles are all in
  * the browser (one request, kept), so each key shows its result at once;
  * each row shows where the note is, to tell notes of the same title apart.
+ * As `purpose="link"` it picks the note a link goes to (the slash menu's
+ * Link to a note) instead of opening it.
  */
-export function NoteJumpDialog({ onOpen, onClose }: { onOpen: (id: string, how: OpenHow) => void; onClose: () => void }) {
+export function NoteJumpDialog({
+  onOpen,
+  onClose,
+  purpose = "open",
+}: {
+  onOpen: (id: string, how: OpenHow) => void;
+  onClose: () => void;
+  purpose?: "open" | "link";
+}) {
   const t = useTranslations("notes.jump");
+  const link = purpose === "link";
   const { data, isLoading } = useNoteTitles();
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
@@ -50,14 +61,14 @@ export function NoteJumpDialog({ onOpen, onClose }: { onOpen: (id: string, how: 
       if (matches.length) setCursor((at + (e.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length);
     } else if (e.key === "Enter" && matches[at]) {
       e.preventDefault();
-      pick(matches[at].note.id, e.ctrlKey || e.metaKey ? "tab" : "here");
+      pick(matches[at].note.id, !link && (e.ctrlKey || e.metaKey) ? "tab" : "here");
     }
   };
 
   return (
     <Dialog
       onClose={onClose}
-      title={t("title")}
+      title={link ? t("linkTitle") : t("title")}
       hideTitle
       mobile="center"
       // Top-aligned like the command palette, so the list grows downwards.
@@ -76,7 +87,7 @@ export function NoteJumpDialog({ onOpen, onClose }: { onOpen: (id: string, how: 
         <input
           className="flex-1 bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground/50"
           placeholder={t("placeholder")}
-          aria-label={t("title")}
+          aria-label={link ? t("linkTitle") : t("title")}
           role="combobox"
           aria-expanded
           aria-controls="note-jump-list"
@@ -91,7 +102,7 @@ export function NoteJumpDialog({ onOpen, onClose }: { onOpen: (id: string, how: 
         />
         {isLoading && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden />}
       </div>
-      <ul ref={listRef} id="note-jump-list" role="listbox" aria-label={t("title")} className="m-0 max-h-[min(420px,55vh)] list-none overflow-y-auto p-2">
+      <ul ref={listRef} id="note-jump-list" role="listbox" aria-label={link ? t("linkTitle") : t("title")} className="m-0 max-h-[min(420px,55vh)] list-none overflow-y-auto p-2">
         {!isLoading && matches.length === 0 && <li className="px-3 py-6 text-center text-sm text-muted-foreground">{t("none")}</li>}
         {matches.map((m, i) => (
           <li
@@ -102,7 +113,7 @@ export function NoteJumpDialog({ onOpen, onClose }: { onOpen: (id: string, how: 
             data-index={i}
             className={cn("flex cursor-pointer items-center gap-3 rounded-lg px-3 py-1.5 text-sm", i === at && "bg-accent text-accent-foreground")}
             onMouseMove={() => i !== at && setCursor(i)}
-            {...openNoteProps((how) => pick(m.note.id, how))}
+            {...(link ? { onClick: () => pick(m.note.id, "here") } : openNoteProps((how) => pick(m.note.id, how)))}
             data-testid="note-jump-item"
           >
             <NoteIcon icon={m.note.icon} className="size-4" />
@@ -117,7 +128,7 @@ export function NoteJumpDialog({ onOpen, onClose }: { onOpen: (id: string, how: 
           </li>
         ))}
       </ul>
-      <p className="border-t border-border px-3 py-1.5 text-xs text-muted-foreground">{t("hint")}</p>
+      <p className="border-t border-border px-3 py-1.5 text-xs text-muted-foreground">{link ? t("linkHint") : t("hint")}</p>
     </Dialog>
   );
 }

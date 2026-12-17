@@ -6012,7 +6012,9 @@
       "title": "Hoppa till anteckning",
       "placeholder": "Skriv en del av en antecknings titel",
       "none": "Ingen anteckning har den titeln",
-      "hint": "↑↓ för att välja · Enter för att öppna · Ctrl/⌘+Enter i en ny flik"
+      "hint": "↑↓ för att välja · Enter för att öppna · Ctrl/⌘+Enter i en ny flik",
+      "linkTitle": "Länka till en anteckning",
+      "linkHint": "↑↓ för att välja · Enter för att länka"
     },
     "top": "Överst i anteckningsboken",
     "places": "{count, plural, one {Ställe} other {Ställen}}",
@@ -6141,6 +6143,12 @@
       "codeLanguage": "Språk",
       "codePlain": "Vanlig text",
       "codeLanguageOther": "Annat språk…",
+      "slash": {
+        "title": "Infoga",
+        "none": "Inget hittades",
+        "mermaid": "Mermaid-diagram",
+        "noteLink": "Länk till en anteckning"
+      },
       "more": "Mer formatering",
       "openHint": "Ctrl+klick (Cmd+klick på Mac) på en länk öppnar den",
       "openNote": "Öppna anteckningen",
