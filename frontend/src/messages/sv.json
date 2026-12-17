@@ -6066,6 +6066,10 @@
     "nextMonth": "Nästa månad",
     "dayNotes": "Dagsanteckningar",
     "openDay": "Öppna anteckningen för {date}",
+    "agenda": "Agenda",
+    "insertAgenda": "Infoga agenda",
+    "insertAgendaHint": "Lägg in dagens händelser i anteckningen som en lista, vid markören",
+    "openInCalendar": "Öppna i Kalender",
     "import": {
       "title": "Importera från Trilium",
       "description": "Exportera en anteckning med alla dess underanteckningar som HTML (eller Markdown) i Trilium och importera zip-filen här. Anteckningarna hamnar överst i din anteckningsbok.",

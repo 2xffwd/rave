@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import {
   AlertTriangle,
   CalendarCheck,
+  CalendarDays,
   Check,
   ChevronDown,
   ChevronRight,
@@ -56,7 +57,8 @@ import { apiGet } from "@/lib/api";
 import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
 import { appLocale } from "@/lib/dateLocale";
 import { attachmentUrl, isUnrenderedType } from "@/lib/notebook";
-import { canEditFormatted, isAllowedNoteUri, noteEditorExtensions, notePastedHtml, NoteText, noteToEditorHtml } from "@/lib/notebookMarkdown";
+import { NOTE_INSERT_EVENT, openDayInCalendar, type NoteInsertDetail } from "@/lib/dayAgenda";
+import { canEditFormatted, docToNote, isAllowedNoteUri, noteEditorExtensions, notePastedHtml, NoteText, noteToEditorHtml } from "@/lib/notebookMarkdown";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { NoteDetail } from "@/types/generated/NoteDetail";
@@ -366,6 +368,23 @@ export function NoteEditor({
     return () => el.removeEventListener(OPEN_LINK_EVENT, onOpen);
   }, [openTarget]);
 
+  // Insert agenda (the day note's agenda beside it): at the cursor in the editor, at the end of Markdown text.
+  useEffect(() => {
+    const onInsert = (e: Event) => {
+      const { noteId, content } = (e as CustomEvent<NoteInsertDetail>).detail;
+      if (noteId !== id || readOnly) return;
+      if (mode === "formatted" && editorRef.current) {
+        editorRef.current.chain().focus().insertContent(content).run();
+      } else if (mode === "markdown" && note.kind !== "code") {
+        const text = docToNote({ type: "doc", content: [content] });
+        setBody((b) => (b.trimEnd() ? `${b.trimEnd()}\n\n${text}\n` : `${text}\n`));
+        typed();
+      }
+    };
+    window.addEventListener(NOTE_INSERT_EVENT, onInsert);
+    return () => window.removeEventListener(NOTE_INSERT_EVENT, onInsert);
+  }, [id, mode, readOnly, note.kind, typed]);
+
   const notesOptions: NotesEditorOptions = useMemo(
     () => ({
       extensions: [
@@ -666,6 +685,12 @@ export function NoteEditor({
                 <span className="flex-1">{t("findInNote")}</span>
                 <kbd className="text-xs text-muted-foreground">Ctrl+F</kbd>
               </DropdownMenu.Item>
+              {note.day && (
+                <DropdownMenu.Item className={menuItem} onSelect={() => openDayInCalendar(note.day!)} data-testid="note-open-in-calendar">
+                  <CalendarDays className="size-4" />
+                  {t("openInCalendar")}
+                </DropdownMenu.Item>
+              )}
               <DropdownMenu.Item className={menuItem} onSelect={() => onShowInfo?.("attachments")}>
                 <Paperclip className="size-4" />
                 {t("attachments")}

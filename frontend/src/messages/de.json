@@ -6066,6 +6066,10 @@
     "nextMonth": "Nächster Monat",
     "dayNotes": "Tagesnotizen",
     "openDay": "Notiz vom {date} öffnen",
+    "agenda": "Tagesablauf",
+    "insertAgenda": "Tagesablauf einfügen",
+    "insertAgendaHint": "Die Termine des Tages als Liste an der Cursorposition in die Notiz einfügen",
+    "openInCalendar": "Im Kalender öffnen",
     "import": {
       "title": "Aus Trilium importieren",
       "description": "Exportieren Sie in Trilium eine Notiz mit allen Unternotizen als HTML (oder Markdown) und importieren Sie die ZIP-Datei hier. Die Notizen kommen auf die oberste Ebene Ihres Notizbuchs.",

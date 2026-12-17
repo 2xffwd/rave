@@ -6066,6 +6066,10 @@
     "nextMonth": "Mês seguinte",
     "dayNotes": "Notas do dia",
     "openDay": "Abrir a nota de {date}",
+    "agenda": "Programa do dia",
+    "insertAgenda": "Inserir o programa do dia",
+    "insertAgendaHint": "Inserir os eventos do dia na nota como uma lista, no cursor",
+    "openInCalendar": "Abrir na Agenda",
     "import": {
       "title": "Importar do Trilium",
       "description": "No Trilium, exporte uma nota com todas as descendentes como HTML (ou Markdown) e importe aqui o zip. As notas entram no topo do seu caderno.",
