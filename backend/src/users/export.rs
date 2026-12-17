@@ -745,7 +745,7 @@ mod tests {
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(zip_bytes)).unwrap();
         let mut text = String::new();
         zip.by_name("Trips/Oslo.md").unwrap().read_to_string(&mut text).unwrap();
-        assert!(text.contains("Oslo.assets/map.png)"), "{text}");
+        assert!(text.contains("](<Oslo.assets/map.png>)"), "{text}");
         let mut pic = Vec::new();
         zip.by_name("Trips/Oslo.assets/map.png").unwrap().read_to_end(&mut pic).unwrap();
         assert_eq!(pic, b"picture");
