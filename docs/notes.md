@@ -33,7 +33,8 @@ the ＋ button makes a new note.
   block, a Mermaid diagram, a table, a horizontal line, *Link to a note* (pick it by title; it
   goes in as `[[Title]]`) and *Insert image*. Type after the `/` to narrow it, choose with ↑/↓
   and Enter or the mouse; Escape closes it and leaves the `/`. Mermaid diagrams are drawn in the text; *Edit source*
-  shows their code. In a code block the toolbar has a language dropdown (plain text, Mermaid and
+  shows their code. A diagram never loads anything from another site: one with a picture node
+  (`img:`) or a `url(…)` in its settings is shown as its code, and its links do nothing. In a code block the toolbar has a language dropdown (plain text, Mermaid and
   common languages; *Other language…* takes any name). When a note starts with a diagram, code
   block or table, ↑ from its top (or a click above it) adds an empty line above it to write in.
 - **Links** open with Ctrl+click (⌘+click on a Mac) or a middle click, or with the *Open* button
@@ -227,8 +228,9 @@ a heading with its subject. The note gets the mail's text with a short header: w
 when it was sent (in your time zone) and **Open the email**, a link back to the mail that still
 finds it after it has been moved (it goes by the mail's Message-ID). The pictures the mail carries
 itself and its attached files become the note's attachments (counted in your Files quota);
-pictures the mail loads from the web are left out (most are trackers), and the tables newsletters
-use for their layout are read as their content. A message then offers to *Open* the note.
+pictures the mail loads from the web are left out (most are trackers), the tables newsletters
+use for their layout are read as their content, and a Mermaid diagram in the mail stays code (it is
+not drawn). A message then offers to *Open* the note.
 
 The Inbox is a note at the top of the notebook, made the first time something is saved to it.
 An inbox imported from Trilium (its `#inbox` label) is used instead. Rename or move it as you
@@ -287,5 +289,6 @@ Revisions are not in Trilium's export, so the history starts with the import.
 
 With the `notes.read` and `notes.write` permissions on an agent token (see [MCP](mcp.md)), an AI
 agent can list, search and read notes (with their icons), make new ones (also from a template),
-change them and add to a day's note. Mark a
-note *hidden from agents* and the agent never sees it, nor anything below it.
+change them and add to a day's note (today is the day in your calendar's time zone). Mark a
+note *hidden from agents* and the agent never sees it, nor anything below it: a day note an agent
+makes is not copied from a day template that is (or has notes) hidden from agents.
