@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiGet, apiPut } from "@/lib/api";
 import { useServerCapability } from "@/hooks/usePgp";
@@ -147,8 +148,31 @@ export function parseMobileNavTabs(raw: string | null | undefined): string[] {
 export const MOBILE_TAB_PRODUCTS = ["calendar", "contacts", "tasks", "files", "search", "compose"] as const;
 export type MobileTabProduct = (typeof MOBILE_TAB_PRODUCTS)[number];
 
-/** The most tabs the bar holds; with more, its 5th place is More and the rest go in More's sheet. */
+/** The most tabs a phone's bar holds; with more, its last place is More and the rest go in More's sheet. */
 export const MAX_BAR_TABS = 5;
+
+/**
+ * The most tabs the bar holds at a width: a phone's 5, more on a wide screen
+ * that still has the bar (an unfolded phone, a small tablet), where five
+ * tabs would leave most of the bar empty.
+ */
+export function barTabsFor(width: number): number {
+  return width >= 840 ? 8 : width >= 600 ? 7 : MAX_BAR_TABS;
+}
+
+const subscribeWidth = (callback: () => void) => {
+  window.addEventListener("resize", callback);
+  return () => window.removeEventListener("resize", callback);
+};
+
+/** The most tabs the bar holds on this screen, kept up to date on resize and rotation. */
+export function useMaxBarTabs(): number {
+  return useSyncExternalStore(
+    subscribeWidth,
+    () => barTabsFor(window.innerWidth),
+    () => MAX_BAR_TABS,
+  );
+}
 
 /**
  * The optional tabs the user chose, in the bar's order. Choices saved before

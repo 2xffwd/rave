@@ -21,6 +21,8 @@ const rowNames = () => within(tabsList()).getAllByRole("checkbox").map((c) => c.
 const saved = () => updatePrefs.mock.calls.at(-1)?.[0];
 
 beforeEach(() => {
+  // A phone: five places on the bar.
+  window.innerWidth = 390;
   updatePrefs.mockClear();
   prefs.mobile_nav_tabs = null;
   prefs.mobile_compose = "fab";

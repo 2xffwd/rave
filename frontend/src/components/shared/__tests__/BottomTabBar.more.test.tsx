@@ -52,6 +52,8 @@ const openMore = () => fireEvent.click(screen.getByTestId("bottom-bar-more"));
 const sheet = () => screen.getByRole("dialog", { name: "More" });
 
 beforeEach(() => {
+  // A phone: five places on the bar.
+  window.innerWidth = 390;
   prefs.mobile_nav_tabs = SEVEN;
   prefs.mobile_compose = "fab";
   chat.connected = true;
@@ -64,6 +66,14 @@ afterEach(() => {
 });
 
 describe("More on the bottom bar", () => {
+  it("fits every chosen tab on a wide screen (unfolded phone)", () => {
+    window.innerWidth = 700;
+    renderWithIntl(<BottomTabBar />);
+    expect(barLabels()).toEqual(["Mail", "Chat", "Calendar", "Tasks", "Files", "Contacts", "Search"]);
+    expect(screen.queryByTestId("bottom-bar-more")).toBeNull();
+  });
+
+
   it("shows the first four chosen tabs in their order and More as the fifth", () => {
     renderWithIntl(<BottomTabBar />);
     expect(barLabels()).toEqual(["Mail", "Chat", "Calendar", "Tasks", "More"]);

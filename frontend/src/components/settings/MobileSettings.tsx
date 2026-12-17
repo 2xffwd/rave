@@ -7,7 +7,7 @@ import {
   orderedMobileTabs,
   serializeMobileTabs,
   MOBILE_TAB_PRODUCTS,
-  MAX_BAR_TABS,
+  useMaxBarTabs,
   type MobileTabProduct,
 } from "@/hooks/useDisplayPreferences";
 import {
@@ -36,6 +36,7 @@ const moveButtonClass =
 export function MobileSettings() {
   const { data: prefs, isLoading } = useDisplayPreferences();
   const save = useSavePrefs();
+  const maxTabs = useMaxBarTabs();
   const t = useTranslations("settings.mobile");
   const tn = useTranslations("nav");
   const filesOn = useFilesEnabled();
@@ -54,11 +55,11 @@ export function MobileSettings() {
   const chosen = orderedMobileTabs(prefs.mobile_nav_tabs, { compose: composeInTabs, files: true });
   const shown = (tab: MobileTabProduct) => tab !== "files" || filesOn;
   const rows: MobileTabProduct[] = [...chosen, ...MOBILE_TAB_PRODUCTS.filter((tab) => !chosen.includes(tab))].filter(shown);
-  // Where each chosen tab lands: Mail (and Chat) come first; past MAX_BAR_TABS the 5th place is More.
+  // Where each chosen tab lands on this screen: Mail (and Chat) come first; past its number of tabs the last place is More.
   const fixedCount = chatOn ? 2 : 1;
   const onBar = chosen.filter(shown);
-  const overflow = fixedCount + onBar.length > MAX_BAR_TABS;
-  const placeOf = (tab: MobileTabProduct) => (fixedCount + onBar.indexOf(tab) < MAX_BAR_TABS - 1 ? "onBar" : "underMore");
+  const overflow = fixedCount + onBar.length > maxTabs;
+  const placeOf = (tab: MobileTabProduct) => (fixedCount + onBar.indexOf(tab) < maxTabs - 1 ? "onBar" : "underMore");
 
   const saveOrder = (next: MobileTabProduct[], patch: PrefsPatch = {}) =>
     save({ mobile_nav_tabs: serializeMobileTabs(next), ...patch });

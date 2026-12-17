@@ -6,7 +6,7 @@ import { useFilesEnabled } from "@/hooks/useFiles";
 import { useUiStore } from "@/stores/useUiStore";
 import { useMobileNav } from "@/hooks/useMobileNav";
 import { useOpenOldestUnread } from "@/hooks/useNavBadges";
-import { useDisplayPreferences, orderedMobileTabs, MAX_BAR_TABS } from "@/hooks/useDisplayPreferences";
+import { useDisplayPreferences, orderedMobileTabs, useMaxBarTabs } from "@/hooks/useDisplayPreferences";
 import { useComposeStore } from "@/stores/useComposeStore";
 import { useIsCompactDesktop } from "@/hooks/useMediaQuery";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -91,17 +91,18 @@ export function useBottomTabs(): string[] {
 }
 
 /**
- * The bar's layout: up to MAX_BAR_TABS tabs as they are; with more, the first
- * four (three and the compact layout's Compose) and More, whose sheet has
- * the rest.
+ * The bar's layout: up to the screen's number of tabs (useMaxBarTabs: 5 on a
+ * phone, more when wider) as they are; with more, all but the last place
+ * (and the compact layout's Compose) and More, whose sheet has the rest.
  */
 export function useBottomBar(): { tabs: string[]; bar: string[]; more: string[] } {
   const compact = useIsCompactDesktop();
   const chosen = useChosenTabs();
   const pinCompose = compact && !chosen.includes("compose");
   const tabs = pinCompose ? insertComposeMiddle(chosen) : chosen;
-  if (tabs.length <= MAX_BAR_TABS) return { tabs, bar: tabs, more: [] };
-  const room = MAX_BAR_TABS - 1 - (pinCompose ? 1 : 0);
+  const max = useMaxBarTabs();
+  if (tabs.length <= max) return { tabs, bar: tabs, more: [] };
+  const room = max - 1 - (pinCompose ? 1 : 0);
   const bar = chosen.slice(0, room);
   return { tabs, bar: pinCompose ? insertComposeMiddle(bar) : bar, more: chosen.slice(room) };
 }
