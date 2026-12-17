@@ -6066,6 +6066,11 @@
     "nextMonth": "Volgende maand",
     "dayNotes": "Dagnotities",
     "openDay": "De notitie van {date} openen",
+    "agenda": "Dagprogramma",
+    "insertAgenda": "Dagprogramma invoegen",
+    "insertAgendaHint": "De afspraken van de dag als lijst in de notitie zetten, bij de cursor",
+    "openInCalendar": "Openen in Agenda",
+    "openDayNote": "Dagnotitie openen",
     "import": {
       "title": "Importeren uit Trilium",
       "description": "Exporteer in Trilium een notitie met alle onderliggende notities als HTML (of Markdown) en importeer de zip hier. De notities komen bovenaan je notitieboek.",

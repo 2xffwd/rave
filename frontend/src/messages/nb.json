@@ -6066,6 +6066,11 @@
     "nextMonth": "Neste måned",
     "dayNotes": "Dagsnotater",
     "openDay": "Åpne notatet for {date}",
+    "agenda": "Agenda",
+    "insertAgenda": "Sett inn agenda",
+    "insertAgendaHint": "Sett inn dagens hendelser i notatet som en liste, ved markøren",
+    "openInCalendar": "Åpne i Kalender",
+    "openDayNote": "Åpne dagsnotat",
     "import": {
       "title": "Importer fra Trilium",
       "description": "Eksporter et notat med alle undernotatene som HTML (eller Markdown) i Trilium, og importer zip-filen her. Notatene havner øverst i notatboken din.",

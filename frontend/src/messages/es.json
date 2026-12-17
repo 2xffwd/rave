@@ -6066,6 +6066,11 @@
     "nextMonth": "Mes siguiente",
     "dayNotes": "Notas del día",
     "openDay": "Abrir la nota del {date}",
+    "agenda": "Agenda",
+    "insertAgenda": "Insertar agenda",
+    "insertAgendaHint": "Insertar los eventos del día en la nota como una lista, en el cursor",
+    "openInCalendar": "Abrir en el Calendario",
+    "openDayNote": "Abrir la nota del día",
     "import": {
       "title": "Importar de Trilium",
       "description": "En Trilium, exporta una nota con todas sus descendientes como HTML (o Markdown) e importa el zip aquí. Sus notas entran en la raíz de tu cuaderno.",

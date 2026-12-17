@@ -6066,6 +6066,11 @@
     "nextMonth": "Seuraava kuukausi",
     "dayNotes": "Päivän muistiinpanot",
     "openDay": "Avaa päivän {date} muistiinpano",
+    "agenda": "Ohjelma",
+    "insertAgenda": "Lisää päivän ohjelma",
+    "insertAgendaHint": "Lisää päivän tapahtumat muistiinpanoon luettelona kohdistimen kohdalle",
+    "openInCalendar": "Avaa kalenterissa",
+    "openDayNote": "Avaa päivän muistiinpano",
     "import": {
       "title": "Tuo Triliumista",
       "description": "Vie Triliumissa muistiinpano kaikkine alamuistiinpanoineen HTML:nä (tai Markdownina) ja tuo zip tänne. Muistiinpanot tulevat muistikirjasi ylimmälle tasolle.",

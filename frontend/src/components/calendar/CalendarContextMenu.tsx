@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence } from "framer-motion";
-import { Pencil, Trash2, Plus, Smile } from "lucide-react";
+import { NotebookPen, Pencil, Trash2, Plus, Smile } from "lucide-react";
 import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
 import { createScaleFadeVariants } from "@/lib/motion/variants";
 import { useUiStore } from "@/stores/useUiStore";
@@ -32,17 +32,20 @@ type CalendarContextMenuProps = {
   timeFormat: string;
   /** When provided, shows "Add sticker" on day cells. */
   onAddSticker?: (date: Date) => void;
+  /** When provided (Notes is on), shows "Open day note" on days and time slots. */
+  onOpenDayNote?: (date: Date) => void;
 };
 
 const MENU_WIDTH = 188;
 const MENU_MAX_HEIGHT = 160;
 const MARGIN = 8;
 
-export function CalendarContextMenu({ state, onClose, timeFormat, onAddSticker }: CalendarContextMenuProps) {
+export function CalendarContextMenu({ state, onClose, timeFormat, onAddSticker, onOpenDayNote }: CalendarContextMenuProps) {
   const t = useTranslations("calendar.contextMenu");
   const td = useTranslations("calendar.detail");
   const tf = useTranslations("calendar.form");
   const tc = useTranslations("common");
+  const tn = useTranslations("notes");
   const openEventForm = useCalendarStore((s) => s.openEventForm);
   const setDate = useCalendarStore((s) => s.setDate);
   const selectEvent = useCalendarStore((s) => s.selectEvent);
@@ -230,6 +233,20 @@ export function CalendarContextMenu({ state, onClose, timeFormat, onAddSticker }
                 </button>
               )}
             </>
+          )}
+          {(state.type === "day" || state.type === "slot") && onOpenDayNote && (
+            <button
+              type="button"
+              onClick={() => {
+                onOpenDayNote(state.date);
+                handleClose();
+              }}
+              className="flex w-full items-center gap-2.5 px-3 py-1.5 text-sm text-foreground hover:bg-accent"
+              data-testid="context-open-day-note"
+            >
+              <NotebookPen className="size-3.5 shrink-0 text-muted-foreground" />
+              <span className="truncate">{tn("openDayNote")}</span>
+            </button>
           )}
         </AnimatedDiv>
       )}

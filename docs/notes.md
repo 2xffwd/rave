@@ -147,7 +147,20 @@ Notes use the same tags as mail and Files.
 ## Day notes (the journal)
 
 Each day can have its own note, made on first use under *Journal → year → month* (for example
-*Journal → 2026 → 12 - December → 16 - Wednesday*). Your agenda for the day will show beside it.
+*Journal → 2026 → 12 - December → 16 - Wednesday*).
+
+- **Agenda.** With a day note open, the side panel shows that day's calendar events under the
+  calendar: all-day events first, then by time, each with its calendar colour. It is live: it is
+  read from your calendars (and refreshed every minute, like the Calendar), not copied into the
+  note, and it is left out on a day without events. Click an event to open it in the Calendar.
+  *Insert agenda* puts the events into the note as a list at the cursor, when you do want them
+  in the text. On a phone the agenda is in the ☰ drawer below the calendar.
+- **Open in Calendar** in a day note's ⋯ menu shows its day in the Calendar.
+- **From the Calendar:** days with a day note have a small note mark (next to the day's number
+  in the month, at the corner of the day's header in the week); click it to open the note.
+  Right-click a day, a week view's day header or a time slot and choose *Open day
+  note* to open that day's note, which is made (from the day notes' template, if you have one)
+  when it is not there yet.
 
 ## Revisions
 

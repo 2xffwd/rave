@@ -19,6 +19,7 @@ import { TaskChip, useTasksByDay } from "./TaskChip";
 import { EventListPopover, type EventListPopoverState } from "./EventListPopover";
 import { EventChip } from "./EventChip";
 import { CalendarContextMenu, type CalendarContextMenuState } from "./CalendarContextMenu";
+import { useOpenDayNoteAction } from "./dayNotes";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n";
 import type { CalendarEvent } from "@/types/calendar";
@@ -45,6 +46,7 @@ export function DayView({ timeFormat, date, background = false }: DayViewProps) 
     [selectedDate],
   );
   const { data } = useCalendarEvents(range.start, range.end, { background });
+  const openDayNote = useOpenDayNoteAction();
   const dayTasks = useTasksByDay(formatDateISO(selectedDate), formatDateISO(selectedDate), background).get(formatDateISO(selectedDate)) ?? [];
   const events = useMemo(() => data?.events ?? [], [data]);
 
@@ -271,6 +273,7 @@ export function DayView({ timeFormat, date, background = false }: DayViewProps) 
         state={contextMenu}
         onClose={() => setContextMenu(null)}
         timeFormat={timeFormat}
+        onOpenDayNote={openDayNote}
       />
     </div>
   );

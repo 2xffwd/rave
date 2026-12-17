@@ -23,6 +23,7 @@ import { activeTab } from "@/lib/noteTabs";
 import { useShortcutHandlers } from "@/lib/shortcuts/handlers";
 import { useNoteTabsStore } from "@/stores/useNoteTabsStore";
 import { useUiStore } from "@/stores/useUiStore";
+import { DayAgenda } from "./DayAgenda";
 import { NoteCalendar } from "./NoteCalendar";
 import { NotePane } from "./NoteEditor";
 import { NoteInfo } from "./NoteInfo";
@@ -68,6 +69,11 @@ export function NotesPanel() {
   const place = parseNotesPlace(placeKey);
   const openId = place.kind === "note" ? place.id : null;
   const { data: openNote } = useNote(openId);
+  // The open note when it is a day note: its agenda goes beside it (no calendar requests for other notes).
+  const dayNote =
+    openNote && openNote.id === openId && openNote.day
+      ? { id: openNote.id, day: openNote.day, canInsert: openNote.trashed_at === null && openNote.kind !== "code" }
+      : null;
   const [infoOpen, setInfoOpen] = useState(false);
   // The details panel's section asked for (from the note's ⋯ menu).
   const [infoFocus, setInfoFocus] = useState<{ section: string; n: number } | null>(null);
@@ -332,6 +338,11 @@ export function NotesPanel() {
         <div className="border-t border-border">
           {/* On a wide screen the calendar is in the side panel. */}
           {isMobile && <NoteCalendar selectedId={openId} onOpen={(id) => then(() => open(id))} />}
+          {isMobile && dayNote && (
+            <div onClickCapture={() => close?.()}>
+              <DayAgenda noteId={dayNote.id} day={dayNote.day} canInsert={dayNote.canInsert} className="max-h-[30vh] overflow-y-auto border-t border-border pt-1" />
+            </div>
+          )}
           {!isMobile && (
             <button
               type="button"
@@ -431,6 +442,7 @@ export function NotesPanel() {
             {sidePanel && (
               <section className="shrink-0 border-b border-border pt-1" aria-label={t("dayNotes")} data-testid="notes-side-panel">
                 <NoteCalendar selectedId={openId} onOpen={open} />
+                {dayNote && <DayAgenda noteId={dayNote.id} day={dayNote.day} canInsert={dayNote.canInsert} className="max-h-[40vh] overflow-y-auto border-t border-border pt-1" />}
               </section>
             )}
             {openId && infoOpen && (
