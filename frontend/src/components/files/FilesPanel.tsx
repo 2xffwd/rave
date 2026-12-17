@@ -658,7 +658,7 @@ export function FilesPanel() {
         onDragOver={onDragOver}
         onDrop={onDrop}
       >
-        <header className="flex min-h-14 items-center gap-1 border-b border-border px-2 py-2 sm:px-4">
+        <header className="@container/fileshead flex min-h-14 items-center gap-1 border-b border-border px-2 py-2 sm:px-4">
           {isMobile && <TabDrawer title={t("title")}>{(close) => sidebar(close)}</TabDrawer>}
           {isMobile && canGoUp && (
             <Button variant="ghost" size="icon" aria-label={t("up")} onClick={goUp}>
@@ -703,7 +703,7 @@ export function FilesPanel() {
           {canUpload && (
             <Button variant="ghost" size={isMobile ? "icon" : "sm"} aria-label={t("newFolder")} title={t("newFolder")} onClick={() => setPending({ kind: "newFolder" })}>
               <FolderPlus className="size-4" />
-              {!isMobile && <span className="hidden md:inline">{t("newFolder")}</span>}
+              {!isMobile && <span className="hidden @3xl/fileshead:inline">{t("newFolder")}</span>}
             </Button>
           )}
           {!isMobile && <NewFileMenu kinds={newKinds} demo={demo} onPick={pickNew} />}
@@ -720,9 +720,9 @@ export function FilesPanel() {
           {canUpload && !isMobile && !demo && (
             <DropdownMenu.Root>
               <DropdownMenu.Trigger asChild>
-                <Button size="sm" data-testid="files-upload-button">
+                <Button size="sm" aria-label={tc("upload")} title={tc("upload")} data-testid="files-upload-button">
                   <Upload className="size-4" />
-                  {tc("upload")}
+                  <span className="hidden @2xl/fileshead:inline">{tc("upload")}</span>
                   <ChevronDown className="size-3.5" />
                 </Button>
               </DropdownMenu.Trigger>

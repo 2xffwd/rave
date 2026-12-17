@@ -50,9 +50,10 @@ export function NewFileMenu({ kinds, demo, onPick }: { kinds: readonly NewFileKi
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <Button variant="outline" size="sm" title={t("menu")} data-testid="files-new-button">
+        <Button variant="outline" size="sm" title={t("menu")} aria-label={t("menu")} data-testid="files-new-button">
           <Plus className="size-4" />
-          {t("button")}
+          {/* The label where the header has room (not beside an open side panel on a narrow screen). */}
+          <span className="hidden @2xl/fileshead:inline">{t("button")}</span>
           <ChevronDown className="size-3.5" />
         </Button>
       </DropdownMenu.Trigger>

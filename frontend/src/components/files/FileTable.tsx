@@ -430,6 +430,8 @@ export function FileTable({
 
   return (
     <ContextMenu.Root>
+      {/* The columns the list's width has room for: the name first (Type, then Size, give way). */}
+      <div className="@container/files">
       <table className="w-full table-fixed border-collapse text-sm" aria-label={label} data-testid="file-table">
         {/* Phones: no header row (the second line of each row says what it holds; a hidden thead still took its height). */}
         {!isMobile && (
@@ -447,9 +449,9 @@ export function FileTable({
               </th>
             )}
             <SortHeader column="name" label={t("columns.name")} sort={sort} order={order} onSort={onSort} />
-            {!isMobile && <SortHeader column="modified" label={t("columns.modified")} sort={sort} order={order} onSort={onSort} className="w-36" />}
-            {!isMobile && <SortHeader column="size" label={t("columns.size")} sort={sort} order={order} onSort={onSort} className="w-24 text-right" />}
-            {!isMobile && <SortHeader column="type" label={t("columns.type")} sort={sort} order={order} onSort={onSort} className="w-28" />}
+            {!isMobile && <SortHeader column="modified" label={t("columns.modified")} sort={sort} order={order} onSort={onSort} className="w-28 @2xl/files:w-36" />}
+            {!isMobile && <SortHeader column="size" label={t("columns.size")} sort={sort} order={order} onSort={onSort} className="hidden w-20 text-right @xl/files:table-cell" />}
+            {!isMobile && <SortHeader column="type" label={t("columns.type")} sort={sort} order={order} onSort={onSort} className="hidden w-28 @3xl/files:table-cell" />}
             <th className="w-10 px-2 py-2">
               <span className="sr-only">{t("columns.actions")}</span>
             </th>
@@ -549,8 +551,8 @@ export function FileTable({
                     </div>
                   </td>
                   {!isMobile && <td className="truncate px-2 py-1.5 text-xs text-muted-foreground">{fileDate(item.modified_at)}</td>}
-                  {!isMobile && <td className="px-2 py-1.5 text-right text-xs text-muted-foreground">{item.kind === "folder" ? "—" : fileSize(item.size)}</td>}
-                  {!isMobile && <td className="truncate px-2 py-1.5 text-xs text-muted-foreground">{typeLabel(item.file_type)}</td>}
+                  {!isMobile && <td className="hidden px-2 py-1.5 text-right text-xs text-muted-foreground @xl/files:table-cell">{item.kind === "folder" ? "—" : fileSize(item.size)}</td>}
+                  {!isMobile && <td className="hidden truncate px-2 py-1.5 text-xs text-muted-foreground @3xl/files:table-cell">{typeLabel(item.file_type)}</td>}
                   <td className="w-10 px-1 py-1">
                     <ActionsMenu item={item} actions={actionsFor(item)} isMobile={isMobile} />
                   </td>
@@ -560,6 +562,7 @@ export function FileTable({
           </tbody>
         </ContextMenu.Trigger>
       </table>
+      </div>
       <FileContextMenu menu={menu} returnTo={menuRow} />
     </ContextMenu.Root>
   );

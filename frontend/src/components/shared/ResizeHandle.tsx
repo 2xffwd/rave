@@ -90,11 +90,21 @@ export function ResizeHandle({
         axis === "x" ? "w-0 cursor-col-resize" : "h-0 w-full shrink-0 cursor-row-resize",
       )}
     >
-      {/* Invisible wider hit area */}
+      {/* Invisible wider hit area: wider still for a finger (a tablet, an unfolded phone). */}
       <div
         className={cn(
           "absolute group-hover:bg-primary/20 group-focus-visible:bg-primary/30 group-active:bg-primary/30",
-          axis === "x" ? "inset-y-0 -left-1 w-2" : "inset-x-0 -top-1 h-2",
+          axis === "x"
+            ? "inset-y-0 -left-1 w-2 pointer-coarse:-left-3 pointer-coarse:w-6"
+            : "inset-x-0 -top-1 h-2 pointer-coarse:-top-3 pointer-coarse:h-6",
+        )}
+      />
+      {/* On a touch screen a grip shows where to drag. */}
+      <span
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute hidden rounded-full bg-muted-foreground/40 pointer-coarse:block",
+          axis === "x" ? "top-1/2 -left-0.5 h-10 w-1 -translate-y-1/2" : "left-1/2 -top-0.5 h-1 w-10 -translate-x-1/2",
         )}
       />
     </button>
