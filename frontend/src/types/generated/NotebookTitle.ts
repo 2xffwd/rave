@@ -4,4 +4,8 @@ export type NotebookTitle = { id: string, title: string,
 /**
  * Its first place's parent (`null`: the top).
  */
-parent_id: string | null, };
+parent_id: string | null, 
+/**
+ * Its emoji icon, if it has one.
+ */
+icon: string | null, };
