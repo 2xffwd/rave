@@ -6129,6 +6129,8 @@
       "toggleHeaderCell": "Kopfzelle",
       "deleteTable": "Tabelle löschen",
       "codeLanguage": "Sprache",
+      "codePlain": "Nur Text",
+      "codeLanguageOther": "Andere Sprache…",
       "more": "Weitere Formatierung",
       "openHint": "Strg+Klick (Cmd+Klick am Mac) auf einen Link öffnet ihn",
       "openNote": "Notiz öffnen",

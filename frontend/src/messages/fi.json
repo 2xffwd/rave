@@ -6129,6 +6129,8 @@
       "toggleHeaderCell": "Otsikkosolu",
       "deleteTable": "Poista taulukko",
       "codeLanguage": "Kieli",
+      "codePlain": "Pelkkä teksti",
+      "codeLanguageOther": "Muu kieli…",
       "more": "Lisää muotoilua",
       "openHint": "Ctrl+napsautus (Macissa Cmd+napsautus) linkkiin avaa sen",
       "openNote": "Avaa muistiinpano",

@@ -6129,6 +6129,8 @@
       "toggleHeaderCell": "Rubrikcell",
       "deleteTable": "Ta bort tabell",
       "codeLanguage": "Språk",
+      "codePlain": "Vanlig text",
+      "codeLanguageOther": "Annat språk…",
       "more": "Mer formatering",
       "openHint": "Ctrl+klick (Cmd+klick på Mac) på en länk öppnar den",
       "openNote": "Öppna anteckningen",

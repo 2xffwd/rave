@@ -139,6 +139,23 @@ describe("Notes → a note opens ready to edit", () => {
   });
 });
 
+describe("Notes → a code block's language", () => {
+  it("is picked from a dropdown, which changes the block once and saves the fence", async () => {
+    const calls = oneNote({ body: "```js\nlet x = 1;\n```" });
+    renderPane();
+    await waitFor(() => expect(document.querySelector(".ProseMirror pre")).not.toBeNull());
+    const editor = (document.querySelector(".ProseMirror") as unknown as { editor: import("@tiptap/react").Editor }).editor;
+    editor.commands.setTextSelection(2);
+    const trigger = await screen.findByTestId("note-code-language");
+    expect(trigger.textContent).toBe("JavaScript");
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
+    fireEvent.click(await screen.findByTestId("note-code-language-python"));
+    await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true), { timeout: 3000 });
+    const patch = calls.find((c) => c.method === "PATCH");
+    expect(String((patch?.body as { body?: string }).body)).toContain("```python");
+  });
+});
+
 describe("Notes → the title and the path bar", () => {
   it("shows the title alone at the top and the dates in the path bar, the full date as a tooltip", async () => {
     const created = Date.UTC(2025, 2, 4, 9, 30) / 1000;

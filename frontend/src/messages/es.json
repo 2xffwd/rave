@@ -6129,6 +6129,8 @@
       "toggleHeaderCell": "Celda de encabezado",
       "deleteTable": "Eliminar tabla",
       "codeLanguage": "Lenguaje",
+      "codePlain": "Texto sin formato",
+      "codeLanguageOther": "Otro lenguaje…",
       "more": "Más formato",
       "openHint": "Ctrl+clic (Cmd+clic en Mac) en un enlace lo abre",
       "openNote": "Abrir nota",

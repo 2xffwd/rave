@@ -1,11 +1,12 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { DropdownMenu } from "radix-ui";
 import { useEditorState, type Editor } from "@tiptap/react";
 import {
   Baseline,
   Bold,
+  Check,
   ChevronDown,
   Code,
   Eraser,
@@ -90,6 +91,129 @@ function MenuButton({ title, active, children, menu, testId }: { title: string; 
 }
 
 const Sep = () => <div className="mx-1 h-4 w-px shrink-0 bg-border" />;
+
+/**
+ * The code block languages offered, as Markdown fences name them (```js);
+ * Mermaid draws a diagram. Another name can be typed under *Other*.
+ */
+export const CODE_LANGUAGES: readonly (readonly [string, string])[] = [
+  ["mermaid", "Mermaid"],
+  ["bash", "Bash"],
+  ["c", "C"],
+  ["cpp", "C++"],
+  ["csharp", "C#"],
+  ["css", "CSS"],
+  ["diff", "Diff"],
+  ["dockerfile", "Dockerfile"],
+  ["go", "Go"],
+  ["html", "HTML"],
+  ["ini", "INI"],
+  ["java", "Java"],
+  ["javascript", "JavaScript"],
+  ["json", "JSON"],
+  ["kotlin", "Kotlin"],
+  ["lua", "Lua"],
+  ["markdown", "Markdown"],
+  ["php", "PHP"],
+  ["powershell", "PowerShell"],
+  ["python", "Python"],
+  ["ruby", "Ruby"],
+  ["rust", "Rust"],
+  ["sql", "SQL"],
+  ["swift", "Swift"],
+  ["toml", "TOML"],
+  ["typescript", "TypeScript"],
+  ["xml", "XML"],
+  ["yaml", "YAML"],
+];
+
+/** Short names fences often use, by the language they name. */
+const LANGUAGE_ALIASES: Record<string, string> = {
+  js: "javascript", ts: "typescript", py: "python", sh: "bash", shell: "bash", zsh: "bash",
+  yml: "yaml", md: "markdown", rs: "rust", "c++": "cpp", cs: "csharp", "c#": "csharp", ps1: "powershell",
+};
+
+/** A language name as a fence keeps it: letters, digits and + # . - only. */
+const cleanLanguage = (v: string) => v.trim().replace(/[^\w+#.-]/g, "");
+
+/**
+ * The code block's language as a dropdown: plain text, the common languages
+ * and a field for another. The block changes once per choice, not on each
+ * key typed (a Mermaid block is drawn anew when its language changes).
+ */
+function CodeLanguageMenu({ value, onChange }: { value: string; onChange: (language: string | null) => void }) {
+  const t = useTranslations("notes.editor");
+  const [other, setOther] = useState("");
+  const lower = value.toLowerCase();
+  const canonical = LANGUAGE_ALIASES[lower] ?? lower;
+  const known = CODE_LANGUAGES.find(([id]) => id === canonical);
+  const label = value ? (known?.[1] ?? value) : t("codePlain");
+  const choose = (language: string | null) => {
+    setOther("");
+    onChange(language);
+  };
+  return (
+    <DropdownMenu.Root modal={false} onOpenChange={(open) => !open && setOther("")}>
+      <DropdownMenu.Trigger asChild>
+        <button
+          type="button"
+          title={t("codeLanguage")}
+          aria-label={`${t("codeLanguage")}: ${label}`}
+          onMouseDown={(e) => e.preventDefault()}
+          data-testid="note-code-language"
+          className="ml-1 flex h-7 items-center gap-1 rounded border border-border px-2 text-xs text-foreground hover:bg-accent data-[state=open]:bg-accent"
+        >
+          <span className="max-w-28 truncate">{label}</span>
+          <ChevronDown className="size-3 shrink-0" />
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align="start"
+          sideOffset={4}
+          className={cn(content, "max-h-[min(24rem,var(--radix-dropdown-menu-content-available-height))] overflow-y-auto")}
+          onCloseAutoFocus={(e) => e.preventDefault()}
+        >
+          {[[null, t("codePlain")] as const, ...CODE_LANGUAGES].map(([id, name]) => {
+            const selected = (id ?? "") === canonical;
+            return (
+              <DropdownMenu.Item key={id ?? ""} className={item} onSelect={() => choose(id)} data-testid={`note-code-language-${id ?? "plain"}`}>
+                <Check className={cn("size-4", !selected && "invisible")} />
+                {name}
+              </DropdownMenu.Item>
+            );
+          })}
+          {value && !known && (
+            <DropdownMenu.Item className={item} onSelect={() => choose(value)}>
+              <Check className="size-4" />
+              {value}
+            </DropdownMenu.Item>
+          )}
+          <DropdownMenu.Separator className="my-1 h-px bg-border" />
+          <form
+            className="px-1 pb-0.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const v = cleanLanguage(other);
+              if (v) choose(v);
+            }}
+          >
+            <input
+              className="h-7 w-full rounded border border-border bg-transparent px-2 text-xs outline-none focus:border-ring"
+              placeholder={t("codeLanguageOther")}
+              aria-label={t("codeLanguageOther")}
+              value={other}
+              onChange={(e) => setOther(e.target.value)}
+              // Typing here is not the menu's type-to-select.
+              onKeyDown={(e) => e.key !== "Escape" && e.stopPropagation()}
+              data-testid="note-code-language-other"
+            />
+          </form>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
 
 /** What the cursor is on: for the toolbar's active states and what it may do. */
 function useToolbarState(editor: Editor) {
@@ -353,13 +477,9 @@ export function NoteToolbar({ editor, parts, openLink }: { editor: Editor; parts
           </DropdownMenu.Root>
         </div>
         {s.codeBlock && (
-          <input
-            className="ml-1 h-7 w-28 rounded border border-border bg-transparent px-2 text-xs outline-none focus:border-ring"
-            placeholder={t("codeLanguage")}
-            aria-label={t("codeLanguage")}
+          <CodeLanguageMenu
             value={s.language}
-            onChange={(e) => editor.chain().updateAttributes("codeBlock", { language: e.target.value.replace(/[^\w+#.-]/g, "") || null }).run()}
-            data-testid="note-code-language"
+            onChange={(language) => editor.chain().focus().updateAttributes("codeBlock", { language }).run()}
           />
         )}
         <Sep />

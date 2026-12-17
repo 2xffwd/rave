@@ -27,7 +27,8 @@ the ＋ button makes a new note.
   merge and split cells, header rows and cells), and undo and redo; strikethrough, inline code,
   indent, quotes, code blocks with their language and horizontal rules are beside them on a
   wide screen and under ⋯ on a narrow one. Mermaid diagrams are drawn in the text; *Edit source*
-  shows their code.
+  shows their code. In a code block the toolbar has a language dropdown (plain text, Mermaid and
+  common languages; *Other language…* takes any name).
 - **Links** open with Ctrl+click (⌘+click on a Mac) or a middle click, or with the *Open* button
   the toolbar shows when the cursor is in a link: a link to another note or a `[[Title]]` opens
   that note (Ctrl+click and a middle click in a new [tab](#tabs), *Open* in the tab shown), a link

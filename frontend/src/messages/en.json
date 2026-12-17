@@ -6129,6 +6129,8 @@
       "toggleHeaderCell": "Header cell",
       "deleteTable": "Delete table",
       "codeLanguage": "Language",
+      "codePlain": "Plain text",
+      "codeLanguageOther": "Other language…",
       "more": "More formatting",
       "openHint": "Ctrl+click (Cmd+click on a Mac) on a link opens it",
       "openNote": "Open note",

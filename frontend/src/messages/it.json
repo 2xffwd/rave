@@ -6129,6 +6129,8 @@
       "toggleHeaderCell": "Cella di intestazione",
       "deleteTable": "Elimina tabella",
       "codeLanguage": "Linguaggio",
+      "codePlain": "Testo semplice",
+      "codeLanguageOther": "Altro linguaggio…",
       "more": "Altra formattazione",
       "openHint": "Ctrl+clic (Cmd+clic su Mac) su un link lo apre",
       "openNote": "Apri nota",

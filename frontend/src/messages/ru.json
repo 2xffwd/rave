@@ -6129,6 +6129,8 @@
       "toggleHeaderCell": "Ячейка заголовка",
       "deleteTable": "Удалить таблицу",
       "codeLanguage": "Язык",
+      "codePlain": "Обычный текст",
+      "codeLanguageOther": "Другой язык…",
       "more": "Ещё форматирование",
       "openHint": "Ctrl+щелчок (Cmd+щелчок на Mac) по ссылке открывает её",
       "openNote": "Открыть заметку",

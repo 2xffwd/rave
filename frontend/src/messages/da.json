@@ -6129,6 +6129,8 @@
       "toggleHeaderCell": "Overskriftscelle",
       "deleteTable": "Slet tabel",
       "codeLanguage": "Sprog",
+      "codePlain": "Almindelig tekst",
+      "codeLanguageOther": "Andet sprog…",
       "more": "Mere formatering",
       "openHint": "Ctrl+klik (Cmd+klik på Mac) på et link åbner det",
       "openNote": "Åbn noten",

@@ -6129,6 +6129,8 @@
       "toggleHeaderCell": "Cellule d’en-tête",
       "deleteTable": "Supprimer le tableau",
       "codeLanguage": "Langage",
+      "codePlain": "Texte brut",
+      "codeLanguageOther": "Autre langage…",
       "more": "Plus de mise en forme",
       "openHint": "Ctrl+clic (Cmd+clic sur Mac) sur un lien l’ouvre",
       "openNote": "Ouvrir la note",

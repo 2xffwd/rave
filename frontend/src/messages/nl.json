@@ -6129,6 +6129,8 @@
       "toggleHeaderCell": "Kopcel",
       "deleteTable": "Tabel verwijderen",
       "codeLanguage": "Taal",
+      "codePlain": "Platte tekst",
+      "codeLanguageOther": "Andere taal…",
       "more": "Meer opmaak",
       "openHint": "Ctrl+klik (Cmd+klik op een Mac) op een link opent hem",
       "openNote": "Notitie openen",
