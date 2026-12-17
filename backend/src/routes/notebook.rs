@@ -111,6 +111,12 @@ fn parent_param(raw: Option<&str>) -> Result<Option<String>, AppError> {
     }
 }
 
+/// The largest request that makes or changes a note: a body of
+/// `MAX_BODY` bytes, escaped in JSON (quotes, backslashes and line breaks
+/// take two bytes), and the rest of the fields. Axum's default (2 MiB) would
+/// refuse notes well below the body limit.
+pub const NOTE_REQUEST_LIMIT: usize = 2 * crate::notebook::MAX_BODY + 64 * 1024;
+
 /// Who made a change: `web`, or `android` from the app.
 fn client(headers: &HeaderMap) -> String {
     match headers.get("x-rave-client").and_then(|v| v.to_str().ok()) {
@@ -727,20 +733,6 @@ pub async fn create(Extension(session): Extension<SessionState>, services: AppSe
     Ok((StatusCode::CREATED, Json(d)).into_response())
 }
 
-/// Change a note (the web's and agents' way).
-pub(crate) async fn change_note(services: &AppServices, session: &SessionState, id: String, change: ndb::NoteChange) -> Result<NoteDetail, AppError> {
-    let sent = change.body.clone();
-    let nid = id.clone();
-    let d = run(services, session, move |c| {
-        let n = ndb::update(c, &nid, &change, crate::notebook::now())?;
-        let sanitized = sent.as_ref().is_some_and(|b| *b != n.body);
-        Ok(NoteDetail { sanitized, ..detail(c, n)? })
-    })
-    .await?;
-    publish(services, session, vec![id]).await;
-    Ok(d)
-}
-
 /// `PATCH /api/notebook/notes/{id}` (`If-Match: "<etag>"` with a title,
 /// body or kind).
 pub async fn patch(
@@ -755,20 +747,32 @@ pub async fn patch(
     if (body.title.is_some() || body.body.is_some() || body.kind.is_some()) && etag.is_none() {
         return Err(status(StatusCode::PRECONDITION_REQUIRED, codes::IF_MATCH_REQUIRED, "Send the note's etag as If-Match"));
     }
-    if body.icon.is_some() || body.template.is_some() || body.day_template.is_some() {
-        let (nid, icon, template, day) = (id.clone(), body.icon.clone(), body.template, body.day_template);
-        run(&services, &session, move |c| {
+    let meta = body.icon.is_some() || body.template.is_some() || body.day_template.is_some();
+    let (icon, template, day) = (body.icon, body.template, body.day_template);
+    let change = ndb::NoteChange { title: body.title, body: body.body, kind: body.kind, lang: body.lang, hidden: body.hidden, if_match: etag, by: client(&headers), snapshot: None };
+    let sent = change.body.clone();
+    let nid = id.clone();
+    let d = run(&services, &session, move |c| {
+        // The icon and template change only with the rest: a stale save
+        // (a conflict) changes nothing.
+        if meta {
             ndb::tx(c, |c| {
+                let cur = ndb::get_live(c, &nid)?;
+                if change.if_match.as_ref().is_some_and(|e| *e != cur.etag) {
+                    return Ok(());
+                }
                 if let Some(icon) = &icon {
                     ndb::set_icon(c, &nid, icon.as_deref())?;
                 }
                 ndb::set_template(c, &nid, template, day)
-            })
-        })
-        .await?;
-    }
-    let change = ndb::NoteChange { title: body.title, body: body.body, kind: body.kind, lang: body.lang, hidden: body.hidden, if_match: etag, by: client(&headers), snapshot: None };
-    let d = change_note(&services, &session, id, change).await?;
+            })?;
+        }
+        let n = ndb::update(c, &nid, &change, crate::notebook::now())?;
+        let sanitized = sent.as_ref().is_some_and(|b| *b != n.body);
+        Ok(NoteDetail { sanitized, ..detail(c, n)? })
+    })
+    .await?;
+    publish(&services, &session, vec![id]).await;
     Ok(Json(d).into_response())
 }
 
@@ -848,16 +852,24 @@ pub async fn trash_list(Extension(session): Extension<SessionState>, services: A
     Ok(Json(out).into_response())
 }
 
-/// Remove blobs the rows let go of (under the user's store lock).
-async fn remove_blobs(services: &AppServices, session: &SessionState, shas: Vec<String>) {
-    if shas.is_empty() {
-        return;
-    }
-    if let Some(store) = crate::files::store::Store::of(&services.config, &session.user_hash) {
-        let lock = crate::files::store::lock(&session.user_hash);
-        let _held = lock.lock().await;
+/// Run `f`, which deletes rows and returns the blobs no row uses any more,
+/// then remove those blobs, all under one hold of the user's store lock:
+/// were the lock let go in between, an upload of the same bytes could
+/// record a new row for a blob that is about to be unlinked.
+async fn removing<T: Send + 'static>(
+    services: &AppServices,
+    session: &SessionState,
+    f: impl FnOnce(&Connection) -> ndb::R<(T, Vec<String>)> + Send + 'static,
+) -> Result<T, AppError> {
+    let lock = crate::files::store::lock(&session.user_hash);
+    let _held = lock.lock().await;
+    let (out, shas) = run(services, session, f).await?;
+    if !shas.is_empty()
+        && let Some(store) = crate::files::store::Store::of(&services.config, &session.user_hash)
+    {
         let _ = tokio::task::spawn_blocking(move || crate::files::store::remove_blobs(&store, &shas)).await;
     }
+    Ok(out)
 }
 
 /// `POST /api/notebook/trash/empty` (`{ids?}`): delete for good.
@@ -872,11 +884,7 @@ pub async fn empty_trash(Extension(session): Extension<SessionState>, services: 
     {
         return Err(notebook_error(NotebookError::NotInTrash));
     }
-    let lock = crate::files::store::lock(&session.user_hash);
-    let _held = lock.lock().await;
-    let shas = run(&services, &session, move |c| ndb::empty_trash(c, body.ids.as_deref())).await?;
-    drop(_held);
-    remove_blobs(&services, &session, shas).await;
+    removing(&services, &session, move |c| Ok(((), ndb::empty_trash(c, body.ids.as_deref())?))).await?;
     publish(&services, &session, Vec::new()).await;
     Ok(Json(serde_json::json!({ "status": "ok" })).into_response())
 }
@@ -922,7 +930,7 @@ pub async fn remove_tag(Extension(session): Extension<SessionState>, services: A
 fn revision_entry(r: ndb::RevisionRow, with_body: bool) -> NoteRevisionEntry {
     NoteRevisionEntry {
         id: r.id,
-        size: r.body.len() as i64,
+        size: r.size,
         title: r.title,
         format: r.format,
         created_at: r.created_at,
@@ -1417,15 +1425,11 @@ pub async fn attachment_preview_pdf(Extension(session): Extension<SessionState>,
 /// `DELETE /api/notebook/attachments/{id}`.
 pub async fn delete_attachment(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = note_id(&id)?;
-    let lock = crate::files::store::lock(&session.user_hash);
-    let held = lock.lock().await;
-    let (note, shas) = run(&services, &session, move |c| {
+    let note = removing(&services, &session, move |c| {
         let a = ndb::attachment(c, &id)?;
         Ok((a.note_id, ndb::delete_attachment(c, &id)?))
     })
     .await?;
-    drop(held);
-    remove_blobs(&services, &session, shas).await;
     publish(&services, &session, vec![note]).await;
     Ok(Json(serde_json::json!({ "status": "ok" })).into_response())
 }
@@ -1443,22 +1447,21 @@ pub async fn export(Extension(session): Extension<SessionState>, services: AppSe
     if !crate::db::pool::valid_user_hash(&session.user_hash) {
         return Err(AppError::BadRequest("Not a user".into()));
     }
-    let tmp = dir.join(format!("notebook-export-{}.zip", uuid::Uuid::new_v4()));
-    let t = tmp.clone();
+    let tmp = TempFile(dir.join(format!("{}{}.zip", crate::notebook::export::TEMP_PREFIX, uuid::Uuid::new_v4())));
     let r = root.clone();
-    let result = run(&services, &session, move |c| {
-        let file = std::fs::File::create(&t).map_err(|e| NotebookError::Db(e.to_string()))?;
+    // The zip goes with `tmp` whatever happens: an error, or the request
+    // dropped while it is written (the result, `tmp` in it, is dropped
+    // then). A crash leaves it to the start-up sweep.
+    let tmp = run(&services, &session, move |c| {
+        let file = std::fs::File::create(&tmp.0).map_err(|e| NotebookError::Db(e.to_string()))?;
         let blob = |sha: &str| store.as_ref().map(|s| s.blob_path(sha));
-        crate::notebook::export::write_zip(c, r.as_deref(), &blob, file)
+        crate::notebook::export::write_zip(c, r.as_deref(), &blob, file)?;
+        Ok(tmp)
     })
-    .await;
-    if let Err(e) = result {
-        let _ = tokio::fs::remove_file(&tmp).await;
-        return Err(e);
-    }
+    .await?;
     // Opened, then its name removed: the bytes go when the answer is sent.
-    let file = tokio::fs::File::open(&tmp).await.map_err(|e| AppError::InternalError(e.to_string()));
-    let _ = tokio::fs::remove_file(&tmp).await;
+    let file = tokio::fs::File::open(&tmp.0).await.map_err(|e| AppError::InternalError(e.to_string()));
+    drop(tmp);
     let file = file?;
     let len = file.metadata().await.map(|m| m.len()).unwrap_or(0);
     let name = match &root {
@@ -1479,6 +1482,15 @@ pub async fn export(Extension(session): Extension<SessionState>, services: AppSe
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     super::untrusted::harden(h);
     Ok(res)
+}
+
+/// A file removed when this is dropped.
+struct TempFile(std::path::PathBuf);
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
 }
 
 /// A file as a stream of chunks.
@@ -1557,24 +1569,28 @@ pub async fn import_trilium(
     }
     let parent = parent_param(q.parent.as_deref())?;
     let name = crate::files::names::sanitize(q.name.as_deref().unwrap_or("trilium.zip"), "trilium.zip");
+    if !crate::db::pool::valid_user_hash(&session.user_hash) {
+        return Err(AppError::BadRequest("Not a user".into()));
+    }
     let p = parent.clone();
     let now = crate::notebook::now();
-    let id = run(&services, &session, move |c| {
+    let (user, data_dir, pools) = (session.user_hash.clone(), services.config.data_dir.clone(), services.db_pool_manager.clone());
+    // The job counts as running from here; dropped (the request cut off
+    // while the upload comes in), it goes with its archive.
+    let job = run(&services, &session, move |c| {
         if let Some(p) = &p {
             ndb::get_live(c, p)?;
         }
-        crate::notebook::trilium::create_job(c, &name, p.as_deref(), now).map_err(NotebookError::Db)
+        let id = crate::notebook::trilium::create_job(c, &user, &name, p.as_deref(), now).map_err(NotebookError::Db)?;
+        Ok(id.and_then(|id| Some(crate::notebook::trilium::Pending::new(&user, id, crate::notebook::trilium::archive_path(&data_dir, &user, id)?, pools))))
     })
     .await?
     .ok_or_else(|| status(StatusCode::CONFLICT, codes::IMPORT_BUSY, "Another import is running; one at a time"))?;
-    let path = crate::notebook::trilium::archive_path(&services.config.data_dir, &session.user_hash, id).ok_or_else(|| AppError::BadRequest("Not a user".into()))?;
-    let received = receive(&path, body, max).await;
-    let size = match received {
+    let id = job.id();
+    let size = match receive(job.path(), body, max).await {
         Ok(n) => n,
         Err(e) => {
-            let _ = tokio::fs::remove_file(&path).await;
-            let user = session.user_hash.clone();
-            let _ = run(&services, &session, move |c| crate::notebook::trilium::delete_job(c, &user, id).map_err(NotebookError::Db)).await;
+            job.abandon().await;
             return Err(e);
         }
     };
@@ -1587,7 +1603,7 @@ pub async fn import_trilium(
         events: services.event_bus.clone(),
         quota,
     };
-    crate::notebook::trilium::spawn(env, session.user_hash.clone(), id, parent);
+    crate::notebook::trilium::spawn(env, job, parent);
     let user = session.user_hash.clone();
     let job = run(&services, &session, move |c| crate::notebook::trilium::job(c, &user, id).map_err(NotebookError::Db)?.ok_or(NotebookError::NotFound)).await?;
     Ok((StatusCode::ACCEPTED, Json(job)).into_response())

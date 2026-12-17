@@ -24,6 +24,10 @@ use super::db::{self, NotebookError, R};
 /// Most notes one export takes.
 pub const MAX_NOTES: usize = 50_000;
 
+/// The name an export's zip starts with in the user's data directory
+/// while it is written and sent (`notebook-export-<uuid>.zip`).
+pub const TEMP_PREFIX: &str = "notebook-export-";
+
 /// A file or folder name from a title: no path separators, control or
 /// reserved characters, at most 100 characters, never empty or dots only.
 pub fn file_name(title: &str) -> String {

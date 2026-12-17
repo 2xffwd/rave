@@ -126,18 +126,25 @@ fn links_and_backlinks_follow_the_bodies() {
     assert!(backlinks(&c, &a).unwrap().is_empty());
 }
 
+/// The note's revision bodies, newest first.
+fn rev_bodies(c: &rusqlite::Connection, id: &str) -> Vec<String> {
+    revisions(c, id).unwrap().into_iter().map(|r| revision(c, id, r.id).unwrap().body).collect()
+}
+
 #[test]
 fn revisions_conflicts_and_restore() {
     let c = open_test_db();
     let id = note(&c, None, "Draft");
     let n = update(&c, &id, &NoteChange { body: Some("one".into()), by: "web".into(), ..Default::default() }, T).unwrap();
-    // A save right after another by the same client: no new revision.
-    let n = update(&c, &id, &NoteChange { body: Some("two".into()), if_match: Some(n.etag), by: "web".into(), ..Default::default() }, T + 5).unwrap();
-    assert_eq!(revisions(&c, &id).unwrap().len(), 1, "the first text was kept when the empty note got one");
+    assert!(revisions(&c, &id).unwrap().is_empty(), "an empty body (a title only) is not kept");
+    // The first text is kept (there is no revision yet); a save right
+    // after another by the same client makes none.
+    let n = update(&c, &id, &NoteChange { body: Some("twoo".into()), if_match: Some(n.etag), by: "web".into(), ..Default::default() }, T + 5).unwrap();
+    let n = update(&c, &id, &NoteChange { body: Some("two".into()), if_match: Some(n.etag), by: "web".into(), ..Default::default() }, T + 6).unwrap();
+    assert_eq!(rev_bodies(&c, &id), ["one"]);
     // Ten minutes on: what was there becomes a revision.
     let n = update(&c, &id, &NoteChange { body: Some("three".into()), if_match: Some(n.etag.clone()), by: "web".into(), ..Default::default() }, T + REVISION_INTERVAL + 10).unwrap();
-    let revs = revisions(&c, &id).unwrap();
-    assert_eq!(revs[0].body, "two");
+    assert_eq!(rev_bodies(&c, &id)[0], "two");
     // A stale save is kept as a conflict revision, nothing else changes.
     let stale = update(&c, &id, &NoteChange { body: Some("from an old tab".into()), if_match: Some("old".into()), by: "web".into(), ..Default::default() }, T + 700);
     let Err(NotebookError::Conflict(rid)) = stale else { panic!("{stale:?}") };
@@ -148,10 +155,10 @@ fn revisions_conflicts_and_restore() {
     update(&c, &id, &NoteChange { body: Some("agent".into()), if_match: Some(n.etag), by: "mcp:t1".into(), snapshot: Some("agent"), ..Default::default() }, T + 701).unwrap();
     assert_eq!(revisions(&c, &id).unwrap().len(), before + 1);
     // Restore: the current text is kept first.
-    let two = revisions(&c, &id).unwrap().into_iter().find(|r| r.body == "two").unwrap();
+    let two = revisions(&c, &id).unwrap().into_iter().find(|r| revision(&c, &id, r.id).unwrap().body == "two").unwrap();
     let n = restore_revision(&c, &id, two.id, "web", T + 800).unwrap();
     assert_eq!(n.body, "two");
-    assert_eq!(revisions(&c, &id).unwrap()[0].body, "agent");
+    assert_eq!(rev_bodies(&c, &id)[0], "agent");
     // An imported original (HTML) is to look at only.
     let h = keep_revision(&c, &id, Kept { title: "Draft", body: "<p>x</p>", format: "html", by: "import", reason: "import" }, T).unwrap();
     assert!(matches!(restore_revision(&c, &id, h, "web", T + 900), Err(NotebookError::Invalid(_))));
@@ -294,6 +301,7 @@ fn theme_colours_are_cleaned_once_with_a_revision() {
     assert_ne!(after.etag, before.etag);
     assert_eq!(after.modified_at, before.modified_at);
     let rev = revisions(&c, &themed).unwrap().into_iter().find(|r| r.reason == "colours").unwrap();
+    let rev = revision(&c, &themed, rev.id).unwrap();
     assert_eq!(rev.body, body);
     assert!(rev.pinned);
     // A note without theme colours is not touched.
@@ -443,8 +451,14 @@ fn trilium_zip(dir: &std::path::Path) -> std::path::PathBuf {
 struct MemSink(std::sync::Mutex<Vec<(String, String, usize)>>);
 
 impl super::trilium::Sink for MemSink {
-    fn put(&self, conn: &rusqlite::Connection, note: &str, att: &str, name: &str, mime: &str, data: Vec<u8>) -> Result<bool, String> {
+    fn put(&self, conn: &rusqlite::Connection, note: &str, att: &str, name: &str, mime: &str, data: &mut dyn std::io::Read) -> Result<bool, String> {
         use sha2::Digest;
+        let mut buf = Vec::new();
+        data.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+        if buf.len() as u64 > self.max() {
+            return Ok(false);
+        }
+        let data = buf;
         let sha: String = sha2::Sha256::digest(&data).iter().map(|b| format!("{b:02x}")).collect();
         add_attachment(conn, NewAttachment { note, id: Some(att), name, mime, sha256: &sha, size: data.len() as u64, by: "import" }, None, T).map_err(|e| format!("{e:?}"))?;
         self.0.lock().unwrap().push((note.to_string(), name.to_string(), data.len()));
@@ -732,4 +746,218 @@ fn day_notes_are_made_from_the_day_template() {
     assert!(has_label(&c, &a, TEMPLATE).unwrap());
     let (e, _) = day_note_or_create(&c, "2026-12-17", "Journal", "web", T).unwrap();
     assert_eq!(e.body, "");
+}
+
+// ---------------------------------------------------------------------------
+// Review fixes: revisions, the trash with clones, the Trilium import's limits
+// ---------------------------------------------------------------------------
+
+fn save(c: &rusqlite::Connection, id: &str, body: &str, by: &str, snapshot: Option<&'static str>, at: i64) -> NoteRow {
+    let n = get(c, id).unwrap();
+    update(c, id, &NoteChange { body: Some(body.into()), if_match: Some(n.etag), by: by.into(), snapshot, ..Default::default() }, at).unwrap()
+}
+
+/// Snapshots of an empty body (a note with only its title) and copies of
+/// the newest revision only clutter the list (an empty dialog with Restore).
+#[test]
+fn no_revision_of_an_empty_body_or_of_a_copy_of_the_newest() {
+    let c = open_test_db();
+    let id = note(&c, None, "Title only");
+    update(&c, &id, &NoteChange { title: Some("Renamed".into()), if_match: Some(get(&c, &id).unwrap().etag), by: "web".into(), ..Default::default() }, T).unwrap();
+    save(&c, &id, "", "android", None, T + REVISION_INTERVAL + 1);
+    save(&c, &id, "first", "web", None, T + 2 * REVISION_INTERVAL);
+    assert!(revisions(&c, &id).unwrap().is_empty(), "nothing but empty bodies to keep");
+    // A, then B (A kept), back to A at once (no revision), then C later:
+    // what is there (A) is the newest revision already.
+    save(&c, &id, "B", "web", None, T + 3 * REVISION_INTERVAL);
+    save(&c, &id, "first", "web", None, T + 3 * REVISION_INTERVAL + 5);
+    save(&c, &id, "C", "web", None, T + 5 * REVISION_INTERVAL);
+    assert_eq!(rev_bodies(&c, &id), ["first"]);
+    // A restore keeps what is there, as always.
+    let rid = revisions(&c, &id).unwrap()[0].id;
+    restore_revision(&c, &id, rid, "web", T + 5 * REVISION_INTERVAL + 1).unwrap();
+    assert_eq!(rev_bodies(&c, &id), ["C", "first"]);
+}
+
+#[test]
+fn an_agent_writing_often_makes_one_snapshot_and_a_big_cut_makes_one_too() {
+    let c = open_test_db();
+    let id = note(&c, None, "Log");
+    save(&c, &id, "by hand", "web", None, T);
+    // The agent's first write keeps the user's text; its next ones within
+    // the interval do not snapshot each time; another token does.
+    save(&c, &id, "agent 1", "mcp:t1", Some("agent"), T + 10);
+    save(&c, &id, "agent 2", "mcp:t1", Some("agent"), T + 20);
+    save(&c, &id, "agent 3", "mcp:t1", Some("agent"), T + 30);
+    assert_eq!(rev_bodies(&c, &id), ["by hand"]);
+    assert_eq!(revisions(&c, &id).unwrap()[0].reason, "agent");
+    save(&c, &id, "agent 4", "mcp:t2", Some("agent"), T + 40);
+    assert_eq!(rev_bodies(&c, &id), ["agent 3", "by hand"]);
+    // Within the interval, by the same client: a small edit makes none, a
+    // save that takes away much (a paragraph deleted by mistake) does.
+    let long = "word ".repeat(400);
+    save(&c, &id, &long, "web", None, T + 50);
+    save(&c, &id, &format!("{long}more"), "web", None, T + 60);
+    assert_eq!(revisions(&c, &id).unwrap().len(), 3);
+    save(&c, &id, "short", "web", None, T + 70);
+    assert_eq!(rev_bodies(&c, &id)[0], format!("{long}more"));
+    // The list has sizes, not bodies.
+    let list = revisions(&c, &id).unwrap();
+    assert!(list.iter().all(|r| r.body.is_empty()));
+    assert_eq!(list[0].size, long.len() as i64 + 4);
+    assert_eq!(revision(&c, &id, list[0].id).unwrap().size, list[0].size);
+}
+
+#[test]
+fn conflict_revisions_are_kept_once_and_age_out() {
+    let c = open_test_db();
+    let id = note(&c, None, "Shared");
+    save(&c, &id, "now", "web", None, T);
+    let stale = |body: &str, at: i64| match update(&c, &id, &NoteChange { body: Some(body.into()), if_match: Some("old".into()), by: "web".into(), ..Default::default() }, at) {
+        Err(NotebookError::Conflict(rid)) => rid,
+        other => panic!("{other:?}"),
+    };
+    // The same stale save sent again (a retry) is one revision.
+    let a = stale("from an old tab", T + 1);
+    assert_eq!(stale("from an old tab", T + 2), a);
+    assert_ne!(stale("edited in the old tab", T + 3), a);
+    // A month on, they go (a pinned one stays).
+    let old = stale("old one", T + 4);
+    pin_revision(&c, &id, old, true).unwrap();
+    let conflicts = |c: &rusqlite::Connection| revisions(c, &id).unwrap().into_iter().filter(|r| r.reason == "conflict").count();
+    assert_eq!(conflicts(&c), 3);
+    maintain(&c, T + CONFLICT_DAYS * 86_400 + 10).unwrap();
+    assert_eq!(conflicts(&c), 1);
+    // And only the newest ones stay of many.
+    for i in 0..(MAX_CONFLICTS + 5) {
+        stale(&format!("try {i}"), T + 100 + i as i64);
+    }
+    maintain(&c, T + 200).unwrap();
+    assert_eq!(conflicts(&c), MAX_CONFLICTS + 1, "the newest twenty and the pinned one");
+}
+
+/// K is below P and Q. Q goes to the trash (K stays: it is below P), then P
+/// (taking K along). Restoring Q brings K back too: it has a place again.
+#[test]
+fn restoring_brings_back_a_clone_another_trash_entry_took_along() {
+    let c = open_test_db();
+    let p = note(&c, None, "P");
+    let q = note(&c, None, "Q");
+    let k = note(&c, Some(&p), "K");
+    let below_k = note(&c, Some(&k), "Below K");
+    clone_to(&c, &k, Some(&q), None, None).unwrap();
+    trash(&c, &q, T).unwrap();
+    assert!(get(&c, &k).unwrap().trashed_at.is_none());
+    let gone = trash(&c, &p, T + 1).unwrap();
+    assert!(gone.contains(&k) && gone.contains(&below_k));
+    let back = restore(&c, &q).unwrap();
+    assert!(back.contains(&k) && back.contains(&below_k), "{back:?}");
+    assert_eq!(titles(&c, Some(&q)), ["K"]);
+    assert_eq!(titles(&c, Some(&k)), ["Below K"]);
+    // Emptying P's entry no longer takes K.
+    empty_trash(&c, Some(std::slice::from_ref(&p))).unwrap();
+    assert!(get(&c, &k).unwrap().trashed_at.is_none());
+    assert!(get(&c, &p).is_err());
+}
+
+fn zip_of(dir: &std::path::Path, entries: &[(&str, &[u8])]) -> std::path::PathBuf {
+    let path = dir.join("t.zip");
+    let mut z = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+    let o = zip::write::SimpleFileOptions::default();
+    for (name, data) in entries {
+        z.start_file(*name, o).unwrap();
+        z.write_all(data).unwrap();
+    }
+    z.finish().unwrap();
+    path
+}
+
+/// Two notes naming the same file: read once (the first note's); two
+/// notes' attachments on the same path no longer collide on one id.
+#[test]
+fn a_file_named_by_two_notes_is_read_once() {
+    let meta = r##"{"files":[
+        {"noteId":"a1","title":"One","type":"text","format":"html","dataFileName":"Same.html",
+         "attachments":[{"attachmentId":"x1","title":"pic.png","role":"image","mime":"image/png","dataFileName":"pic.png"}]},
+        {"noteId":"a2","title":"Two","type":"text","format":"html","dataFileName":"Same.html",
+         "attachments":[{"attachmentId":"x2","title":"pic.png","role":"image","mime":"image/png","dataFileName":"pic.png"}]}]}"##;
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = zip_of(dir.path(), &[("!!!meta.json", meta.as_bytes()), ("Same.html", b"<p>Shared</p>"), ("pic.png", b"\x89PNG\r\n\x1a\nx")]);
+    let c = open_test_db();
+    let sink = MemSink(Default::default());
+    let (s, _) = super::trilium::import(&c, &path, None, &sink, &mut |_, _| {}, T).unwrap();
+    assert_eq!((s.notes, s.attachments, s.skipped), (2, 1, 2), "{s:?}");
+    let kids = children(&c, None).unwrap();
+    let body = |t: &str| get(&c, &kids.iter().find(|k| k.note.title == t).unwrap().note.id).unwrap().body;
+    assert_eq!((body("One").as_str(), body("Two").as_str()), ("Shared\n", ""));
+}
+
+#[test]
+fn attachment_names_and_types_from_the_zip_are_cleaned() {
+    let meta = r##"{"files":[{"noteId":"a1","title":"N","type":"text","format":"html","dataFileName":"N.html",
+        "attachments":[
+          {"attachmentId":"x1","title":"../../etc/pass\u0000wd.txt","role":"file","mime":"text/plain; charset=utf-8","dataFileName":"a.txt"},
+          {"attachmentId":"x2","title":"b.pdf","role":"file","mime":"application/pdf\r\nX-Evil: 1","dataFileName":"b.pdf"}]}]}"##;
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = zip_of(dir.path(), &[("!!!meta.json", meta.as_bytes()), ("N.html", b"<p>x</p>"), ("a.txt", b"hi"), ("b.pdf", b"%PDF-1.4")]);
+    let c = open_test_db();
+    let sink = MemSink(Default::default());
+    let (_, root) = super::trilium::import(&c, &path, None, &sink, &mut |_, _| {}, T).unwrap();
+    let mut atts: Vec<(String, String)> = attachments_of(&c, &root.unwrap()).unwrap().into_iter().map(|a| (a.name, a.mime)).collect();
+    atts.sort();
+    assert!(atts.iter().all(|(n, _)| !n.contains('/') && !n.contains('\0')), "{atts:?}");
+    assert_eq!(atts[0].1, "text/plain", "{atts:?}");
+    assert_eq!(atts[1], ("b.pdf".to_string(), "application/pdf".to_string()), "a type with a line break in it is guessed from the name");
+}
+
+/// A note whose text is over the body limit comes without it, and without
+/// a revision holding the (as large) original.
+#[test]
+fn an_oversized_note_keeps_no_original() {
+    let meta = r##"{"files":[{"noteId":"a1","title":"Huge","type":"text","format":"html","dataFileName":"Huge.html"}]}"##;
+    let html = format!("<p><span style=\"font-size:20px\">big</span></p><p>{}</p>", "a".repeat(crate::notebook::MAX_BODY + 10));
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = zip_of(dir.path(), &[("!!!meta.json", meta.as_bytes()), ("Huge.html", html.as_bytes())]);
+    let c = open_test_db();
+    let sink = MemSink(Default::default());
+    let (s, root) = super::trilium::import(&c, &path, None, &sink, &mut |_, _| {}, T).unwrap();
+    let root = root.unwrap();
+    assert_eq!(s.skipped, 1);
+    assert_eq!(get(&c, &root).unwrap().body, "");
+    assert!(revisions(&c, &root).unwrap().is_empty());
+}
+
+#[test]
+fn an_import_unpacks_within_its_budget_and_meta_entries_are_counted() {
+    let meta = r##"{"files":[{"noteId":"a1","title":"N","type":"text","format":"html","dataFileName":"N.html"}]}"##;
+    let dir = tempfile::TempDir::new().unwrap();
+    let zeros = vec![b'0'; 100_000];
+    let path = zip_of(dir.path(), &[("!!!meta.json", meta.as_bytes()), ("N.html", b"<p>x</p>"), ("pad.bin", &zeros)]);
+    let c = open_test_db();
+    let sink = MemSink(Default::default());
+    let err = super::trilium::import_within(&c, &path, None, &sink, &mut |_, _| {}, T, 50_000).unwrap_err();
+    assert!(err.contains("unpacks to"), "{err}");
+    assert!(super::trilium::import_within(&c, &path, None, &sink, &mut |_, _| {}, T, 200_000).is_ok());
+    assert!(super::trilium::budget_for(1) >= 1 << 30);
+    // A !!!meta.json of many empty entries stops at the limit.
+    let many = format!("{{\"files\":[{}{{}}]}}", "{},".repeat(10));
+    assert_eq!(super::trilium::parse_meta(many.as_bytes(), 11).unwrap().files.len(), 11);
+    let err = super::trilium::parse_meta(many.as_bytes(), 10).unwrap_err();
+    assert!(err.contains("too many"), "{err}");
+    let nested = r#"{"files":[{"children":[{},{}],"attributes":[{}]}]}"#;
+    assert!(super::trilium::parse_meta(nested.as_bytes(), 4).is_ok());
+    assert!(super::trilium::parse_meta(nested.as_bytes(), 3).is_err());
+    assert!(super::trilium::parse_meta(r#"{"files":null}"#.as_bytes(), 0).is_ok());
+}
+
+/// The job counts as running from the moment it is made (its upload is
+/// still coming in): a look at the jobs meanwhile does not end it.
+#[test]
+fn an_import_job_counts_as_running_from_the_start() {
+    let c = open_test_db();
+    let user = "a".repeat(64);
+    let id = super::trilium::create_job(&c, &user, "x.zip", None, T).unwrap().unwrap();
+    assert_eq!(super::trilium::job(&c, &user, id).unwrap().unwrap().state, "running");
+    assert_eq!(super::trilium::create_job(&c, &user, "y.zip", None, T).unwrap(), None, "one at a time");
+    assert!(!super::trilium::delete_job(&c, &user, id).unwrap(), "a running job stays");
 }

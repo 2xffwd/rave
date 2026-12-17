@@ -1279,8 +1279,11 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/notebook/titles", get(notebook::titles))
         .route("/notebook/templates", get(notebook::templates))
         .route("/notebook/search", get(notebook::search))
-        .route("/notebook/notes", post(notebook::create))
-        .route("/notebook/notes/{id}", get(notebook::get).patch(notebook::patch).delete(notebook::delete))
+        .route("/notebook/notes", post(notebook::create).layer(axum::extract::DefaultBodyLimit::max(notebook::NOTE_REQUEST_LIMIT)))
+        .route(
+            "/notebook/notes/{id}",
+            get(notebook::get).patch(notebook::patch).delete(notebook::delete).layer(axum::extract::DefaultBodyLimit::max(notebook::NOTE_REQUEST_LIMIT)),
+        )
         .route("/notebook/notes/{id}/clone", post(notebook::clone))
         .route("/notebook/notes/{id}/restore", post(notebook::restore))
         .route("/notebook/notes/{id}/backlinks", get(notebook::backlinks))
