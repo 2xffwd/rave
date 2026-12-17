@@ -25,6 +25,7 @@ import type { StickerDef } from "@/types/sticker";
 import { EventChip } from "./EventChip";
 import { TaskChip, useTasksByDay } from "./TaskChip";
 import { CalendarContextMenu, type CalendarContextMenuState } from "./CalendarContextMenu";
+import { DayNoteMark, useCalendarDayNotes } from "./dayNotes";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n";
 import { formatCalendarDate } from "@/lib/i18n/format";
@@ -72,6 +73,7 @@ export function MonthView({ weekStartsOn, showWeekNumbers = false, timeFormat, s
     FEATURES.stickers ? toDate : "",
   );
   const tasksByDay = useTasksByDay(fromDate, toDate, background);
+  const dayNotes = useCalendarDayNotes(fromDate, toDate, background);
   const putSticker = usePutSticker();
   const deleteSticker = useDeleteSticker();
   const [stickerPickerDate, setStickerPickerDate] = useState<Date | null>(null);
@@ -165,6 +167,7 @@ export function MonthView({ weekStartsOn, showWeekNumbers = false, timeFormat, s
           const dayKey = `${day.getFullYear()}-${day.getMonth()}-${day.getDate()}`;
           const dayEvents = eventsByDay.get(dayKey) ?? [];
           const dayTasks = tasksByDay.get(formatDateISO(day)) ?? [];
+          const dayNoteId = dayNotes.notes.get(formatDateISO(day));
           const isCurrentMonth = day.getMonth() === month;
           const isSelected = isSameDay(day, selectedDate);
           const isTodayDate = isToday(day);
@@ -184,18 +187,21 @@ export function MonthView({ weekStartsOn, showWeekNumbers = false, timeFormat, s
                 isSelected && "bg-accent",
               )}
             >
-              <button
-                type="button"
-                onClick={(e) => handleDayLabelClick(e, day)}
-                className={cn(
-                  "mb-0.5 flex size-6 items-center justify-center rounded-full text-xs transition-colors hover:bg-primary hover:text-primary-foreground",
-                  isTodayDate && "bg-primary text-primary-foreground font-bold",
-                  !isCurrentMonth && "text-muted-foreground/50",
-                  isTodayDate && !isCurrentMonth && 'text-black/50 bg-primary/50'
-                )}
-              >
-                {day.getDate()}
-              </button>
+              <div className="mb-0.5 flex items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={(e) => handleDayLabelClick(e, day)}
+                  className={cn(
+                    "flex size-6 items-center justify-center rounded-full text-xs transition-colors hover:bg-primary hover:text-primary-foreground",
+                    isTodayDate && "bg-primary text-primary-foreground font-bold",
+                    !isCurrentMonth && "text-muted-foreground/50",
+                    isTodayDate && !isCurrentMonth && 'text-black/50 bg-primary/50'
+                  )}
+                >
+                  {day.getDate()}
+                </button>
+                {dayNoteId && <DayNoteMark noteId={dayNoteId} date={day} />}
+              </div>
               {showWeekNumbers && idx % 7 === 0 && (
                 <span
                   className="pointer-events-none absolute right-1 top-1.5 text-[10px] font-medium text-muted-foreground"
@@ -282,6 +288,7 @@ export function MonthView({ weekStartsOn, showWeekNumbers = false, timeFormat, s
             ? (date) => { setStickerPickerDate(date); setContextMenu(null); }
             : undefined
         }
+        onOpenDayNote={dayNotes.open}
       />
       {FEATURES.stickers && (
         <StickerPicker

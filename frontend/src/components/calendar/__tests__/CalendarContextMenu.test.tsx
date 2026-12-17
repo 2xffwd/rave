@@ -140,6 +140,22 @@ describe("CalendarContextMenu", () => {
     const label = state.date.toLocaleDateString(appLocale(), { month: "short", day: "numeric" });
     expect(screen.getByText(new RegExp(label))).toBeTruthy();
   });
+
+  it("offers the day's note on a day and a time slot only when Notes is on", () => {
+    const date = new Date(2026, 5, 15);
+    const onOpenDayNote = vi.fn();
+    const onClose = vi.fn();
+    const { rerender } = render(<CalendarContextMenu state={{ x: 0, y: 0, type: "day", date }} onClose={onClose} timeFormat="12h" />);
+    expect(screen.queryByTestId("context-open-day-note")).toBeNull();
+    rerender(<CalendarContextMenu state={{ x: 0, y: 0, type: "day", date }} onClose={onClose} timeFormat="12h" onOpenDayNote={onOpenDayNote} />);
+    fireEvent.click(screen.getByText("Open day note"));
+    expect(onOpenDayNote).toHaveBeenCalledWith(date);
+    expect(onClose).toHaveBeenCalled();
+    rerender(<CalendarContextMenu state={{ x: 0, y: 0, type: "slot", date, hour: 9 }} onClose={onClose} timeFormat="12h" onOpenDayNote={onOpenDayNote} />);
+    expect(screen.getByTestId("context-open-day-note")).toBeTruthy();
+    rerender(<CalendarContextMenu state={makeEventState()} onClose={onClose} timeFormat="12h" onOpenDayNote={onOpenDayNote} />);
+    expect(screen.queryByTestId("context-open-day-note")).toBeNull();
+  });
 });
 
 describe("CalendarContextMenu on repeating events", () => {

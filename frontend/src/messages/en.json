@@ -6070,6 +6070,7 @@
     "insertAgenda": "Insert agenda",
     "insertAgendaHint": "Put the day's events into the note as a list, at the cursor",
     "openInCalendar": "Open in Calendar",
+    "openDayNote": "Open day note",
     "import": {
       "title": "Import from Trilium",
       "description": "In Trilium, export a note with all its descendants as HTML (or Markdown) and import the zip here. Its notes go in at the top of your notebook.",

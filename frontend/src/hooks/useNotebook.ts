@@ -5,8 +5,10 @@ import { toast } from "sonner";
 import { apiDelete, apiGet, apiPatch, apiPost, apiPostBytes, apiPut, downloadViaLink } from "@/lib/api";
 import { ApiRequestError, errorMessage, type ApiErrorBody } from "@/lib/apiErrors";
 import { useServerCapability } from "@/hooks/usePgp";
-import { wikiLinkTarget } from "@/lib/notebook";
+import { useTranslations } from "@/lib/i18n";
+import { isoDate, wikiLinkTarget } from "@/lib/notebook";
 import { useAuthStore } from "@/stores/useAuthStore";
+import { useUiStore } from "@/stores/useUiStore";
 import type { CreateNoteBody } from "@/types/generated/CreateNoteBody";
 import type { NoteAttachmentEntry } from "@/types/generated/NoteAttachmentEntry";
 import type { NotebookDay } from "@/types/generated/NotebookDay";
@@ -286,6 +288,25 @@ export function useDeleteAttachment() {
 /** The day's note, made when it is not there yet (under Journal → year → month). */
 export function openDayNote(date: string, journal: string): Promise<NoteDetail> {
   return apiPost<NoteDetail>(`/notebook/day/${date}?journal=${encodeURIComponent(journal)}`, {});
+}
+
+/**
+ * Opens a day's note in Notes from another view (the Calendar), made from
+ * the day template when it is not there yet, as Today does.
+ */
+export function useShowDayNote(): (date: Date) => Promise<void> {
+  const qc = useQueryClient();
+  const t = useTranslations("notes");
+  return async (date: Date) => {
+    try {
+      const d = await openDayNote(isoDate(date), t("journal"));
+      qc.setQueryData(noteKey(d.id), d);
+      invalidateNotebook(qc);
+      useUiStore.getState().setNotesPlace(d.id, true);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
 }
 
 /** A note with everything below it (or the whole notebook) as a zip of Markdown files. */

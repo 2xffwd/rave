@@ -6070,6 +6070,7 @@
     "insertAgenda": "Indsæt dagsorden",
     "insertAgendaHint": "Sæt dagens begivenheder ind i noten som en liste, ved markøren",
     "openInCalendar": "Åbn i Kalender",
+    "openDayNote": "Åbn dagsnote",
     "import": {
       "title": "Importér fra Trilium",
       "description": "Eksportér i Trilium en note med alle dens undernoter som HTML (eller Markdown), og importér zip-filen her. Noterne kommer øverst i din notesbog.",

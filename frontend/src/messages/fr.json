@@ -6070,6 +6070,7 @@
     "insertAgenda": "Insérer le programme du jour",
     "insertAgendaHint": "Insérer les événements du jour dans la note sous forme de liste, au curseur",
     "openInCalendar": "Ouvrir dans l'Agenda",
+    "openDayNote": "Ouvrir la note du jour",
     "import": {
       "title": "Importer depuis Trilium",
       "description": "Dans Trilium, exportez une note avec toutes ses descendantes en HTML (ou Markdown), puis importez le zip ici. Ses notes arrivent en haut de votre carnet.",
