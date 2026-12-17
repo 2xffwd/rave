@@ -131,6 +131,11 @@ function notePurifier(): Purifier {
     if (el.tagName === "A") {
       const href = safeNoteHref(el.getAttribute("href"));
       el.removeAttribute("target");
+      // Where a click goes is set here from the href alone: the same attributes written in the
+      // note's own HTML (a web link that opens a file or a mail) are dropped.
+      el.removeAttribute("data-note-link");
+      el.removeAttribute("data-file-link");
+      el.removeAttribute("data-mail-link");
       if (!href) {
         el.removeAttribute("href");
         return;

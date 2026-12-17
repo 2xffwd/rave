@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dropIndex, isUnrenderedType, noteBlocks, safeNoteHref } from "../notebook";
+import { dropIndex, isUnrenderedType, noteBlocks, safeNoteHref, sanitizeNoteHtml } from "../notebook";
 import { notesPlaceFromPath, parseNotesPlace } from "../notesPlace";
 import { canEditFormatted, docToNote, noteToDoc, NoteText } from "../notebookMarkdown";
 
@@ -230,5 +230,38 @@ describe("notes in the formatted editor", () => {
     const md = "Some  text   with spacing\n\n* star list";
     const text = new NoteText(md);
     expect(text.next(noteToDoc(md))).toBe(md);
+  });
+});
+
+describe("notes the editor would change without showing it", () => {
+  it("open as Markdown when a table column is aligned, a link has a title, or a fence has more than a language", () => {
+    for (const md of [
+      "| a | b |\n| :---: | ---: |\n| 1 | 2 |",
+      '[site](https://example.com "The site")',
+      '- a [note](note:abc123DEF456 "hint")',
+      '![pic](attachment:img1 "A title")',
+      "```js title=app.js\nlet x = 1;\n```",
+      "```c#\nvar x = 1;\n```",
+    ]) {
+      expect(canEditFormatted(md), md).toBe(false);
+    }
+  });
+
+  it("still opens plain tables, links and fences formatted", () => {
+    for (const md of ["| a | b |\n| --- | --- |\n| 1 | 2 |", "[site](https://example.com)", "```js\nlet x = 1;\n```", "```\nplain\n```"]) {
+      expect(canEditFormatted(md), md).toBe(true);
+    }
+  });
+});
+
+describe("a note's HTML", () => {
+  it("drops click targets written into a link by hand, keeping those its href gives", () => {
+    const web = sanitizeNoteHtml('<a href="https://example.com" data-file-link="5" data-mail-link="mid:x@y" data-note-link="abc123DEF456">x</a>');
+    expect(web).not.toContain("data-file-link");
+    expect(web).not.toContain("data-mail-link");
+    expect(web).not.toContain("data-note-link");
+    const file = sanitizeNoteHtml('<a href="files:5" data-mail-link="mid:x@y">x</a>');
+    expect(file).toContain('data-file-link="5"');
+    expect(file).not.toContain("data-mail-link");
   });
 });

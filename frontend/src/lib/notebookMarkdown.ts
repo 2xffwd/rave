@@ -958,21 +958,45 @@ export function shownSignature(html: string): string {
   return sig;
 }
 
-/** A link or picture shown other than written (refused, or from elsewhere): the editor would drop it. */
-function hasUnshownTargets(tokens: Token[]): boolean {
+/** Whether a token, or one inside it (in a list, a quote, a table's cells), is one `test` finds. */
+function someToken(tokens: Token[], test: (t: Token) => boolean): boolean {
   for (const t of tokens) {
-    const href = (t as { href?: string }).href ?? "";
-    if (t.type === "link" && !safeNoteHref(href)) return true;
-    if (t.type === "image" && (!href.startsWith("attachment:") || !safeNoteHref(href))) return true;
+    if (test(t)) return true;
     const inner = (t as { tokens?: Token[] }).tokens;
-    if (inner && hasUnshownTargets(inner)) return true;
+    if (inner && someToken(inner, test)) return true;
     const items = (t as { items?: Token[] }).items;
-    if (items && hasUnshownTargets(items)) return true;
+    if (items && someToken(items, test)) return true;
     const tbl = t as { header?: { tokens: Token[] }[]; rows?: { tokens: Token[] }[][] };
-    if (tbl.header?.some((c) => hasUnshownTargets(c.tokens))) return true;
-    if (tbl.rows?.some((r) => r.some((c) => hasUnshownTargets(c.tokens)))) return true;
+    if (tbl.header?.some((c) => someToken(c.tokens, test))) return true;
+    if (tbl.rows?.some((r) => r.some((c) => someToken(c.tokens, test)))) return true;
   }
   return false;
+}
+
+/** A link or picture shown other than written (refused, or from elsewhere): the editor would drop it. */
+function hasUnshownTargets(tokens: Token[]): boolean {
+  return someToken(tokens, (t) => {
+    const href = (t as { href?: string }).href ?? "";
+    if (t.type === "link" && !safeNoteHref(href)) return true;
+    return t.type === "image" && (!href.startsWith("attachment:") || !safeNoteHref(href));
+  });
+}
+
+/**
+ * What the Markdown says that neither the note's HTML shows nor the editor keeps, so neither
+ * comparison sees it go: a table column's alignment (`:---:`), a link's or picture's title
+ * (`[x](url "title")`), and a code fence's info beyond a plain language (`js title=a.js`).
+ */
+function hasUnkeptDetails(tokens: Token[]): boolean {
+  return someToken(tokens, (t) => {
+    if (t.type === "table" && (t as { align?: (string | null)[] }).align?.some((a) => a)) return true;
+    if ((t.type === "link" || t.type === "image") && (t as { title?: string | null }).title) return true;
+    if (t.type === "code") {
+      const lang = ((t as { lang?: string }).lang ?? "").trim();
+      return !!lang && !/^[\w+-]{1,40}$/.test(lang);
+    }
+    return false;
+  });
 }
 
 /**
@@ -983,7 +1007,9 @@ function hasUnshownTargets(tokens: Token[]): boolean {
  */
 export function formattedProblem(markdown: string): "links" | "shown" | "written" | null {
   if (!markdown.trim()) return null;
-  if (hasUnshownTargets(notePlainTokens(markdown))) return "links";
+  const tokens = notePlainTokens(markdown);
+  if (hasUnshownTargets(tokens)) return "links";
+  if (hasUnkeptDetails(tokens)) return "written";
   const doc = noteToDoc(markdown);
   if (shownSignature(notePlainHtml(markdown)) !== shownSignature(docToHtml(doc))) return "shown";
   if (!sameDoc(noteToDoc(docToNote(doc)), doc)) return "written";
