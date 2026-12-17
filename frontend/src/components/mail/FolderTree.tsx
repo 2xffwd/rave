@@ -784,7 +784,7 @@ function ArchiveYears({ folder, depth }: { folder: string; depth: number }) {
               setActiveYear(folder, year);
             }}
             className={cn(
-              "relative flex items-center gap-2 rounded-md py-1.5 pr-3 text-sm transition-colors",
+              "flex items-center gap-2 rounded-md py-1.5 pr-3 text-sm transition-colors",
               isActive
                 ? cn(SELECTED_BG_INTERACTIVE, "font-semibold text-primary")
                 : "text-sidebar-foreground/80 hover:bg-sidebar-foreground/10 active:bg-sidebar-foreground/15",
@@ -905,7 +905,7 @@ function InboxSources({ folder, depth }: { folder: string; depth: number }) {
               setActiveSource(folder, key);
             }}
             className={cn(
-              "flex items-center gap-2 rounded-md py-1.5 pr-3 text-sm transition-colors",
+              "relative flex items-center gap-2 rounded-md py-1.5 pr-3 text-sm transition-colors",
               isActive
                 ? cn(SELECTED_BG_INTERACTIVE, "font-semibold text-primary")
                 : "text-sidebar-foreground/80 hover:bg-sidebar-foreground/10 active:bg-sidebar-foreground/15",
