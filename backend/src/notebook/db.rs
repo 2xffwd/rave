@@ -729,8 +729,28 @@ pub fn restore(conn: &Connection, id: &str) -> R<Vec<String>> {
             return Err(NotebookError::NotInTrash);
         }
         let mut stmt = c.prepare("SELECT id FROM notes WHERE trashed_by = ?1")?;
-        let ids: Vec<String> = stmt.query_map([id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        let mut ids: Vec<String> = stmt.query_map([id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         c.execute("UPDATE notes SET trashed_at = NULL, trashed_by = NULL WHERE trashed_by = ?1", [id])?;
+        // A clone below what comes back that went to the trash with another
+        // note (K below P and Q: Q trashed, then P, which took K along)
+        // comes back too, with what it took along below it: it has a place
+        // again. Notes the user trashed themselves stay in the trash.
+        let mut back: HashSet<String> = ids.iter().cloned().collect();
+        let mut frontier = ids.clone();
+        let mut stmt = c.prepare(
+            "SELECT DISTINCT n.id FROM note_tree t JOIN notes n ON n.id = t.note_id
+             WHERE t.parent_id = ?1 AND n.trashed_at IS NOT NULL AND n.trashed_by IS NOT n.id",
+        )?;
+        while let Some(parent) = frontier.pop() {
+            let kids: Vec<String> = stmt.query_map([&parent], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            for k in kids {
+                if back.insert(k.clone()) {
+                    c.execute("UPDATE notes SET trashed_at = NULL, trashed_by = NULL WHERE id = ?1", [&k])?;
+                    frontier.push(k.clone());
+                    ids.push(k);
+                }
+            }
+        }
         if live_entries(c, id)?.is_empty() {
             match insert_entry(c, id, None, None, None) {
                 Ok(_) => {}

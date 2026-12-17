@@ -829,3 +829,27 @@ fn conflict_revisions_are_kept_once_and_age_out() {
     maintain(&c, T + 200).unwrap();
     assert_eq!(conflicts(&c), MAX_CONFLICTS + 1, "the newest twenty and the pinned one");
 }
+
+/// K is below P and Q. Q goes to the trash (K stays: it is below P), then P
+/// (taking K along). Restoring Q brings K back too: it has a place again.
+#[test]
+fn restoring_brings_back_a_clone_another_trash_entry_took_along() {
+    let c = open_test_db();
+    let p = note(&c, None, "P");
+    let q = note(&c, None, "Q");
+    let k = note(&c, Some(&p), "K");
+    let below_k = note(&c, Some(&k), "Below K");
+    clone_to(&c, &k, Some(&q), None, None).unwrap();
+    trash(&c, &q, T).unwrap();
+    assert!(get(&c, &k).unwrap().trashed_at.is_none());
+    let gone = trash(&c, &p, T + 1).unwrap();
+    assert!(gone.contains(&k) && gone.contains(&below_k));
+    let back = restore(&c, &q).unwrap();
+    assert!(back.contains(&k) && back.contains(&below_k), "{back:?}");
+    assert_eq!(titles(&c, Some(&q)), ["K"]);
+    assert_eq!(titles(&c, Some(&k)), ["Below K"]);
+    // Emptying P's entry no longer takes K.
+    empty_trash(&c, Some(std::slice::from_ref(&p))).unwrap();
+    assert!(get(&c, &k).unwrap().trashed_at.is_none());
+    assert!(get(&c, &p).is_err());
+}

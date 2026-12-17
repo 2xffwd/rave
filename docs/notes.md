@@ -186,16 +186,21 @@ Each day can have its own note, made on first use under *Journal → year → mo
 
 ## Revisions
 
-While you edit, what the note said before is kept as a revision every ten minutes, and always
-before an agent changes it or a revision is restored. Old revisions thin out like Files versions:
+While you edit, what the note said before is kept as a revision every ten minutes, when another
+device or an agent changes it, when a save takes a lot away (more than 500 characters, or 30 %
+of a note), and always before a revision is restored. An agent writing to a note several times
+in a row makes one revision, not one per write. An empty note (a title only) and a text that is
+the same as the newest revision are not kept again. Old revisions thin out like Files versions:
 everything from the last day, one a day for 30 days, then the newest 20; pin one to keep it.
 If a note changed elsewhere since you opened it, your save is not lost: it is kept as a revision
-and you are told.
+(once, when the same save is sent again) and you are told. These conflict revisions are kept for
+30 days, the newest 20 of a note, unless you pin them.
 
 ## Trash
 
 Deleting a note puts it in the trash with the notes below it, except those that also sit
-somewhere else. *Restore* brings them back where they were (at the top when that place is gone).
+somewhere else. *Restore* brings them back where they were (at the top when that place is gone), and a note that
+sits below them too comes back with them even when another deleted note took it into the trash.
 After 30 days the trash is emptied.
 
 ## Attachments and pictures

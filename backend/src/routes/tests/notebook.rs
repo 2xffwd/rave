@@ -500,3 +500,34 @@ async fn icons_and_templates() {
     std::io::Read::read_to_string(&mut zip.by_name("rave-notebook.json").unwrap(), &mut manifest).unwrap();
     assert!(manifest.contains("\"iconEmoji\""), "{manifest}");
 }
+
+/// Notes of 1–2 MB (within the body limit) can be saved: the request may
+/// be larger than axum's default 2 MiB once the body is escaped in JSON.
+#[tokio::test]
+async fn large_notes_can_be_saved() {
+    let e = env(|_| {});
+    let id = e.note(None, "Big", "").await;
+    let etag = e.get(&id).await["etag"].as_str().unwrap().to_string();
+    // Line breaks take two bytes in JSON: 1.5 MB of them is a 3 MB request.
+    let body = "a\n".repeat(750 * 1024);
+    let (status, v) = e.save(&id, &etag, &body).await;
+    assert_eq!(status, StatusCode::OK, "{}", code(&v));
+    assert_eq!(v["body"].as_str().map(str::len), Some(body.len()));
+    let (status, _) = e.call("POST", "/api/notebook/notes", Some(json!({ "title": "Big too", "body": body }))).await;
+    assert_eq!(status, StatusCode::CREATED);
+}
+
+/// A stale save changes nothing, its icon and template mark included.
+#[tokio::test]
+async fn a_stale_save_does_not_change_the_icon() {
+    let e = env(|_| {});
+    let id = e.note(None, "Plan", "first").await;
+    let old = e.get(&id).await["etag"].as_str().unwrap().to_string();
+    let (status, _) = e.save(&id, &old, "second").await;
+    assert_eq!(status, StatusCode::OK);
+    let quoted = format!("\"{old}\"");
+    let (status, v) = e.call_with("PATCH", &format!("/api/notebook/notes/{id}"), &[("if-match", &quoted)], Some(json!({ "body": "stale", "icon": "📁", "template": true }))).await;
+    assert_eq!((status, code(&v)), (StatusCode::CONFLICT, "NOTEBOOK_CONFLICT"));
+    let n = e.get(&id).await;
+    assert_eq!((n["body"].as_str(), n["icon"].clone(), n["template"].as_bool()), (Some("second"), Value::Null, Some(false)));
+}
