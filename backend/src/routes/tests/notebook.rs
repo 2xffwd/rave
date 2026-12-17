@@ -307,6 +307,68 @@ async fn attachments_are_stored_counted_and_served_safely() {
 }
 
 #[tokio::test]
+async fn a_file_of_my_files_is_attached_without_copying_and_outlives_the_file() {
+    let off = env(|_| {});
+    let id = off.note(None, "Docs", "").await;
+    let (status, v) = off.call("POST", &format!("/api/notebook/notes/{id}/attachments/from"), Some(json!({ "file_id": 1 }))).await;
+    assert_eq!((status, code(&v)), (StatusCode::NOT_FOUND, "FILES_DISABLED"), "Files off: nothing to take");
+
+    let e = env(|c| {
+        c.files_enabled = true;
+        c.files_quota_mb = 1;
+    });
+    let id = e.note(None, "Docs", "").await;
+    // A file of My files (multipart upload).
+    let data = vec![7u8; 600_000];
+    let mut form = b"--XboundaryX\r\nContent-Disposition: form-data; name=\"file\"; filename=\"report.pdf\"\r\nContent-Type: application/pdf\r\n\r\n".to_vec();
+    form.extend_from_slice(&data);
+    form.extend_from_slice(b"\r\n--XboundaryX--\r\n");
+    let (status, _, bytes) = e.raw("POST", "/api/files", &[("content-type", "multipart/form-data; boundary=XboundaryX")], Body::from(form)).await;
+    let up: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(status, StatusCode::CREATED, "{up}");
+    let file = up["files"][0]["id"].as_i64().unwrap();
+
+    // Attached: the same blob, so the 600 kB counts once (a copy would be over the 1 MB quota).
+    let (status, a) = e.call("POST", &format!("/api/notebook/notes/{id}/attachments/from"), Some(json!({ "file_id": file }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{a}");
+    assert_eq!((a["name"].as_str(), a["size"].as_i64()), (Some("report.pdf"), Some(600_000)));
+    let aid = a["id"].as_str().unwrap().to_string();
+    let (_, usage) = e.call("GET", "/api/files/usage", None).await;
+    assert_eq!(usage["used_bytes"].as_i64(), Some(600_000), "{usage}");
+
+    // The file deleted for good: the note keeps its attachment.
+    assert_eq!(e.call("DELETE", &format!("/api/files/{file}"), None).await.0, StatusCode::OK);
+    assert_eq!(e.call("POST", "/api/files/trash/empty", None).await.0, StatusCode::OK);
+    let (status, _, body) = e.raw("GET", &format!("/api/notebook/attachments/{aid}"), &[], Body::empty()).await;
+    assert_eq!((status, body.len()), (StatusCode::OK, data.len()));
+
+    // Gone, a folder, neither or both: refused.
+    let (status, v) = e.call("POST", &format!("/api/notebook/notes/{id}/attachments/from"), Some(json!({ "file_id": file }))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{v}");
+    let (status, _) = e.call("POST", &format!("/api/notebook/notes/{id}/attachments/from"), Some(json!({}))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = e.call("POST", &format!("/api/notebook/notes/{id}/attachments/from"), Some(json!({ "file_id": 1, "immich_asset_id": "x" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // A note that is not there.
+    let (status, _) = e.call("POST", "/api/notebook/notes/nope00000000/attachments/from", Some(json!({ "file_id": 1 }))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // Deleting the attachment frees the blob at last.
+    assert_eq!(e.call("DELETE", &format!("/api/notebook/attachments/{aid}"), None).await.0, StatusCode::OK);
+    let (_, usage) = e.call("GET", "/api/files/usage", None).await;
+    assert_eq!(usage["used_bytes"].as_i64(), Some(0), "{usage}");
+}
+
+#[tokio::test]
+async fn an_attachment_preview_needs_an_office_converter() {
+    let e = env(|_| {});
+    let id = e.note(None, "Doc", "").await;
+    let (_, _, bytes) = e.raw("POST", &format!("/api/notebook/notes/{id}/attachments?name=a.docx"), &[], Body::from("PK")).await;
+    let a: Value = serde_json::from_slice(&bytes).unwrap();
+    let (status, _) = e.call("GET", &format!("/api/notebook/attachments/{}/preview.pdf", a["id"].as_str().unwrap()), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn export_gives_a_zip_of_markdown() {
     let e = env(|_| {});
     let p = e.note(None, "Projects", "Top").await;
