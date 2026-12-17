@@ -79,10 +79,12 @@ place, an import from Google Drive, and editors for Word, Excel, PowerPoint, PDF
 
 ### Notes
 
-A notebook next to the mail (beta, in the making): a tree of Markdown notes at any depth where one
-note can be in several places, links between notes with backlinks, the same tags as mail, a
-journal of day notes, revisions, a trash, attachments, search, an import of a Trilium export and
-AI agents that read and write notes you have not hidden from them. More in [Notes](notes.md).
+A notebook next to the mail (beta), inspired by Trilium: a tree of Markdown notes at any depth
+where one note can be in several places, tabs, a jump box (Ctrl+J), a slash menu, tables, code
+blocks and Mermaid diagrams, links between notes with backlinks, the same tags as mail, templates,
+a journal of day notes with the day's agenda beside them, revisions, a trash, attachments (also
+from Files and Immich), search, mail saved as a note, an import of your Trilium export and AI
+agents that read and write notes you have not hidden from them. More in [Notes](notes.md).
 
 ### Chat
 
