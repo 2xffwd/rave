@@ -5940,7 +5940,10 @@
       "path": "Folders",
       "emptyFolder": "This folder is empty.",
       "footer": "Shared with Rave"
-    }
+    },
+    "insertInNote": "Insert from Files",
+    "linkToFile": "{count, plural, =0 {Link to the file} one {Link to the file} other {Link to the files}}",
+    "linkToFileHint": "A link to the file in Files opens it as it is then, also after later changes; Attach keeps the file in the note as it is now"
   },
   "imageMenu": {
     "label": "Picture",
@@ -6145,7 +6148,10 @@
         "purple": "Purple",
         "pink": "Pink",
         "grey": "Grey"
-      }
+      },
+      "insertFromFiles": "Insert from Files",
+      "openAttachment": "Open attachment",
+      "openFile": "Open file"
     },
     "sidePanel": "Side panel",
     "notesInside": "Notes inside",
@@ -6173,6 +6179,8 @@
       "pin": "Pin tab",
       "unpin": "Unpin tab",
       "pinned": "Pinned"
-    }
+    },
+    "fileGone": "This file is no longer in Files",
+    "attachFailed": "Could not attach {name}: {error}"
   }
 }

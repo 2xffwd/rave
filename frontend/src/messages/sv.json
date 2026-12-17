@@ -5940,7 +5940,10 @@
       "path": "Mappar",
       "emptyFolder": "Mappen är tom.",
       "footer": "Delad med Rave"
-    }
+    },
+    "insertInNote": "Infoga från Filer",
+    "linkToFile": "{count, plural, =0 {Länka till filen} one {Länka till filen} other {Länka till filerna}}",
+    "linkToFileHint": "En länk till filen i Filer öppnar den som den är då, även efter senare ändringar; Bifoga sparar filen i anteckningen som den är nu"
   },
   "imageMenu": {
     "label": "Bild",
@@ -6145,7 +6148,10 @@
         "purple": "Lila",
         "pink": "Rosa",
         "grey": "Grå"
-      }
+      },
+      "insertFromFiles": "Infoga från Filer",
+      "openAttachment": "Öppna bilaga",
+      "openFile": "Öppna fil"
     },
     "sidePanel": "Sidopanel",
     "notesInside": "Anteckningar i den",
@@ -6173,6 +6179,8 @@
       "pin": "Fäst flik",
       "unpin": "Lossa flik",
       "pinned": "Fäst"
-    }
+    },
+    "fileGone": "Filen finns inte längre i Filer",
+    "attachFailed": "Kunde inte bifoga {name}: {error}"
   }
 }

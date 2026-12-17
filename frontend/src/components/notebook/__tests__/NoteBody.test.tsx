@@ -77,4 +77,17 @@ describe("Notes → a note's text as shown", () => {
     expect(screen.getByText("Before")).toBeTruthy();
     expect(screen.getByText("Between")).toBeTruthy();
   });
+
+  it("opens attachments and files of My files in the viewer", () => {
+    const onOpenFile = vi.fn();
+    render(<NoteBody markdown="The [report](files:42) and the [scan](attachment:att1)." onOpenNote={() => {}} onOpenFile={onOpenFile} />);
+    fireEvent.click(screen.getByText("report"));
+    expect(onOpenFile).toHaveBeenLastCalledWith({ file: 42 });
+    const scan = screen.getByText("scan");
+    expect(fireEvent.click(scan)).toBe(false);
+    expect(onOpenFile).toHaveBeenLastCalledWith({ attachment: "att1" });
+    // Ctrl+click: the browser's own (a new tab with the attachment).
+    expect(fireEvent.click(scan, { ctrlKey: true })).toBe(true);
+    expect(onOpenFile).toHaveBeenCalledTimes(2);
+  });
 });

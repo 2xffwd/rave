@@ -5940,7 +5940,10 @@
       "path": "Kansiot",
       "emptyFolder": "Kansio on tyhjä.",
       "footer": "Jaettu Ravella"
-    }
+    },
+    "insertInNote": "Lisää Tiedostoista",
+    "linkToFile": "{count, plural, =0 {Linkitä tiedostoon} one {Linkitä tiedostoon} other {Linkitä tiedostoihin}}",
+    "linkToFileHint": "Linkki Tiedostojen tiedostoon avaa sen sellaisena kuin se silloin on, myös myöhempien muutosten jälkeen; Liitä säilyttää tiedoston muistiinpanossa sellaisena kuin se nyt on"
   },
   "imageMenu": {
     "label": "Kuva",
@@ -6145,7 +6148,10 @@
         "purple": "Violetti",
         "pink": "Vaaleanpunainen",
         "grey": "Harmaa"
-      }
+      },
+      "insertFromFiles": "Lisää Tiedostoista",
+      "openAttachment": "Avaa liite",
+      "openFile": "Avaa tiedosto"
     },
     "sidePanel": "Sivupaneeli",
     "notesInside": "Muistiinpanot sen sisällä",
@@ -6173,6 +6179,8 @@
       "pin": "Kiinnitä välilehti",
       "unpin": "Irrota välilehti",
       "pinned": "Kiinnitetty"
-    }
+    },
+    "fileGone": "Tiedosto ei ole enää Tiedostoissa",
+    "attachFailed": "Tiedostoa {name} ei voitu liittää: {error}"
   }
 }

@@ -232,10 +232,13 @@ function editorHtmlOf(shown: string): string {
   const doc = new DOMParser().parseFromString(shown, "text/html");
   for (const a of doc.body.querySelectorAll("a")) {
     const note = a.getAttribute("data-note-link");
+    const file = a.getAttribute("data-file-link");
     const att = attachmentIdOfUrl(a.getAttribute("href"));
     if (note) a.setAttribute("href", `note:${note}`);
+    else if (file) a.setAttribute("href", `files:${file}`);
     else if (att) a.setAttribute("href", `attachment:${att}`);
     a.removeAttribute("data-note-link");
+    a.removeAttribute("data-file-link");
     a.removeAttribute("target");
     a.removeAttribute("rel");
   }

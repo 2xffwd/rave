@@ -11,6 +11,7 @@ import {
   Code,
   Eraser,
   ExternalLink,
+  FolderOpen,
   Highlighter,
   IndentDecrease,
   IndentIncrease,
@@ -258,9 +259,20 @@ function useToolbarState(editor: Editor) {
  * The notes editor's toolbar: text style, bold, italic, underline, colour,
  * highlight, lists, links, pictures, tables, and (in the ⋯ menu when the
  * pane is narrow) strikethrough, inline code, indent, quote, code block,
- * rule. `openLink`: the link the cursor is in, to open.
+ * rule. `openLink`: the link the cursor is in, to open. `onInsertFile`:
+ * *Insert from Files* (null when Files is off).
  */
-export function NoteToolbar({ editor, parts, openLink }: { editor: Editor; parts: NotesToolbarParts; openLink: { label: string; open: () => void } | null }) {
+export function NoteToolbar({
+  editor,
+  parts,
+  openLink,
+  onInsertFile = null,
+}: {
+  editor: Editor;
+  parts: NotesToolbarParts;
+  openLink: { label: string; open: () => void } | null;
+  onInsertFile?: (() => void) | null;
+}) {
   const t = useTranslations("notes.editor");
   const tc = useTranslations("compose.editor");
   const s = useToolbarState(editor);
@@ -391,6 +403,11 @@ export function NoteToolbar({ editor, parts, openLink }: { editor: Editor; parts
           <LinkIcon className="size-4" />
         </ToolbarButton>
         {parts.imageButton}
+        {onInsertFile && (
+          <ToolbarButton onClick={onInsertFile} title={t("insertFromFiles")}>
+            <FolderOpen className="size-4" />
+          </ToolbarButton>
+        )}
         <MenuButton
           title={t("table")}
           active={s.table}

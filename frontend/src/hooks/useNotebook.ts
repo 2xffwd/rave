@@ -275,6 +275,15 @@ export function uploadNoteAttachment(id: string, file: File): Promise<NoteAttach
   return apiPostBytes<NoteAttachmentEntry>(`/notebook/notes/${encodeURIComponent(id)}/attachments?name=${encodeURIComponent(file.name)}`, file);
 }
 
+/**
+ * A file of My files (`file_id`) or an Immich photo (`immich_asset_id`)
+ * made an attachment of the note by the server: a file of My files shares
+ * its bytes, so nothing is sent again or counted twice.
+ */
+export function attachToNote(id: string, from: { file_id: number } | { immich_asset_id: string }): Promise<NoteAttachmentEntry> {
+  return apiPost<NoteAttachmentEntry>(`/notebook/notes/${encodeURIComponent(id)}/attachments/from`, from);
+}
+
 export function useUploadAttachment() {
   return useChange(({ id, file }: { id: string; file: File }) => uploadNoteAttachment(id, file));
 }
