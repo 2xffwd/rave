@@ -6205,6 +6205,28 @@
       "pinned": "Épinglé"
     },
     "fileGone": "Ce fichier n’est plus dans Fichiers",
-    "attachFailed": "Impossible de joindre {name} : {error}"
+    "attachFailed": "Impossible de joindre {name} : {error}",
+    "capture": {
+      "saveAsNote": "Enregistrer comme note",
+      "saveAsNoteHint": "Une nouvelle note dans la Boîte de réception des Notes avec le texte, les images et les fichiers de cet e-mail",
+      "addToNote": "Ajouter à une note…",
+      "addToNoteTitle": "Ajouter l’e-mail à une note",
+      "add": "Ajouter",
+      "saved": "Enregistré comme note",
+      "added": "Ajouté à « {title} »",
+      "open": "Ouvrir",
+      "inbox": "Boîte de réception",
+      "from": "De",
+      "date": "Date",
+      "openEmail": "Ouvrir l’e-mail",
+      "noSubject": "(sans objet)",
+      "mailGone": "L’e-mail n’existe plus",
+      "shareToNotes": "Enregistrer dans Notes",
+      "shareSaved": "Enregistré dans Notes",
+      "shared": "Partagé",
+      "fileFailed": "{name} n’a pas pu être conservé : {error}",
+      "shareDescriptionAll": "L’envoyer dans un nouvel e-mail ou dans une discussion, ou le garder dans Notes.",
+      "shareDescriptionNotes": "L’envoyer dans un nouvel e-mail, ou le garder dans Notes."
+    }
   }
 }

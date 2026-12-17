@@ -6205,6 +6205,28 @@
       "pinned": "Pinned"
     },
     "fileGone": "This file is no longer in Files",
-    "attachFailed": "Could not attach {name}: {error}"
+    "attachFailed": "Could not attach {name}: {error}",
+    "capture": {
+      "saveAsNote": "Save as note",
+      "saveAsNoteHint": "A new note in the Notes Inbox with this email's text, pictures and files",
+      "addToNote": "Add to note…",
+      "addToNoteTitle": "Add the email to a note",
+      "add": "Add",
+      "saved": "Saved as a note",
+      "added": "Added to “{title}”",
+      "open": "Open",
+      "inbox": "Inbox",
+      "from": "From",
+      "date": "Date",
+      "openEmail": "Open the email",
+      "noSubject": "(no subject)",
+      "mailGone": "The email is no longer there",
+      "shareToNotes": "Save to Notes",
+      "shareSaved": "Saved in Notes",
+      "shared": "Shared",
+      "fileFailed": "{name} could not be kept: {error}",
+      "shareDescriptionAll": "Send it in a new mail or in a chat, or keep it in Notes.",
+      "shareDescriptionNotes": "Send it in a new mail, or keep it in Notes."
+    }
   }
 }

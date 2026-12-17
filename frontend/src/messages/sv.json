@@ -6205,6 +6205,28 @@
       "pinned": "Fäst"
     },
     "fileGone": "Filen finns inte längre i Filer",
-    "attachFailed": "Kunde inte bifoga {name}: {error}"
+    "attachFailed": "Kunde inte bifoga {name}: {error}",
+    "capture": {
+      "saveAsNote": "Spara som anteckning",
+      "saveAsNoteHint": "En ny anteckning i Inkorgen i Anteckningar med mejlets text, bilder och filer",
+      "addToNote": "Lägg till i anteckning…",
+      "addToNoteTitle": "Lägg till mejlet i en anteckning",
+      "add": "Lägg till",
+      "saved": "Sparat som anteckning",
+      "added": "Tillagt i ”{title}”",
+      "open": "Öppna",
+      "inbox": "Inkorg",
+      "from": "Från",
+      "date": "Datum",
+      "openEmail": "Öppna mejlet",
+      "noSubject": "(inget ämne)",
+      "mailGone": "Mejlet finns inte längre",
+      "shareToNotes": "Spara i Anteckningar",
+      "shareSaved": "Sparat i Anteckningar",
+      "shared": "Delat",
+      "fileFailed": "{name} kunde inte sparas: {error}",
+      "shareDescriptionAll": "Skicka i ett nytt mejl eller i en chatt, eller spara i Anteckningar.",
+      "shareDescriptionNotes": "Skicka i ett nytt mejl, eller spara i Anteckningar."
+    }
   }
 }

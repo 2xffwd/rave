@@ -6205,6 +6205,28 @@
       "pinned": "Angeheftet"
     },
     "fileGone": "Diese Datei ist nicht mehr in Dateien",
-    "attachFailed": "{name} konnte nicht angehängt werden: {error}"
+    "attachFailed": "{name} konnte nicht angehängt werden: {error}",
+    "capture": {
+      "saveAsNote": "Als Notiz speichern",
+      "saveAsNoteHint": "Eine neue Notiz im Eingang von Notizen mit Text, Bildern und Dateien dieser E-Mail",
+      "addToNote": "Zu Notiz hinzufügen…",
+      "addToNoteTitle": "E-Mail zu einer Notiz hinzufügen",
+      "add": "Hinzufügen",
+      "saved": "Als Notiz gespeichert",
+      "added": "Zu „{title}“ hinzugefügt",
+      "open": "Öffnen",
+      "inbox": "Eingang",
+      "from": "Von",
+      "date": "Datum",
+      "openEmail": "E-Mail öffnen",
+      "noSubject": "(kein Betreff)",
+      "mailGone": "Die E-Mail ist nicht mehr vorhanden",
+      "shareToNotes": "In Notizen speichern",
+      "shareSaved": "In Notizen gespeichert",
+      "shared": "Geteilt",
+      "fileFailed": "{name} konnte nicht gespeichert werden: {error}",
+      "shareDescriptionAll": "In einer neuen E-Mail oder in einem Chat senden oder in Notizen behalten.",
+      "shareDescriptionNotes": "In einer neuen E-Mail senden oder in Notizen behalten."
+    }
   }
 }

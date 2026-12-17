@@ -219,6 +219,26 @@ opens in the viewer (pictures, PDF, office documents, text; others are downloade
 - A link to a file of My files works only for you, in Rave: the Markdown export keeps it as
   `files:<number>`. Attachments are exported with the note.
 
+## Mail and shares in Notes
+
+In a mail's **⋯** menu (on a phone, the menu at the top of the mail), **Save as note** makes a new
+note in your **Inbox** note, and **Add to note…** adds the mail at the end of a note you pick, under
+a heading with its subject. The note gets the mail's text with a short header: who it is from,
+when it was sent (in your time zone) and **Open the email**, a link back to the mail that still
+finds it after it has been moved (it goes by the mail's Message-ID). The pictures the mail carries
+itself and its attached files become the note's attachments (counted in your Files quota);
+pictures the mail loads from the web are left out (most are trackers), and the tables newsletters
+use for their layout are read as their content. A message then offers to *Open* the note.
+
+The Inbox is a note at the top of the notebook, made the first time something is saved to it.
+An inbox imported from Trilium (its `#inbox` label) is used instead. Rename or move it as you
+like; it stays the Inbox (if it goes to the trash, the next save makes a new one).
+
+Something shared to Rave from the phone (Android's share sheet or the installed web app) can be
+kept in Notes too: beside *New mail* (and *Send in chat…*) there is **Save to Notes**, which puts
+a note with the shared title, text and link in the Inbox, with the shared pictures and files
+attached.
+
 ## Search
 
 Notes are searched by title, text and tags: `title:word`, `tag:name` (or `#name`) and `-tag:name`
@@ -229,6 +249,8 @@ narrow it. Notes also appear in the global search.
 A note with everything below it (or the whole notebook) downloads as a zip of Markdown files:
 each note a `.md` file with its id, icon, tags, whether it is a template and its dates at the top, the notes below it in a folder of
 the same name, attachments beside it, and links between notes rewritten as relative links.
+The user export an administrator makes (Administration → Users) holds the same zip of the whole
+notebook, `rave-data/notes/Notes.zip`, beside the database the notes are in.
 
 ## Importing from Trilium
 

@@ -6205,6 +6205,28 @@
       "pinned": "Fixado"
     },
     "fileGone": "Este ficheiro já não está em Ficheiros",
-    "attachFailed": "Não foi possível anexar {name}: {error}"
+    "attachFailed": "Não foi possível anexar {name}: {error}",
+    "capture": {
+      "saveAsNote": "Guardar como nota",
+      "saveAsNoteHint": "Uma nova nota na Caixa de entrada das Notas com o texto, as imagens e os ficheiros deste email",
+      "addToNote": "Adicionar a uma nota…",
+      "addToNoteTitle": "Adicionar o email a uma nota",
+      "add": "Adicionar",
+      "saved": "Guardado como nota",
+      "added": "Adicionado a «{title}»",
+      "open": "Abrir",
+      "inbox": "Caixa de entrada",
+      "from": "De",
+      "date": "Data",
+      "openEmail": "Abrir o email",
+      "noSubject": "(sem assunto)",
+      "mailGone": "O email já não existe",
+      "shareToNotes": "Guardar nas Notas",
+      "shareSaved": "Guardado nas Notas",
+      "shared": "Partilhado",
+      "fileFailed": "Não foi possível guardar {name}: {error}",
+      "shareDescriptionAll": "Envie-o num novo email ou num chat, ou guarde-o nas Notas.",
+      "shareDescriptionNotes": "Envie-o num novo email, ou guarde-o nas Notas."
+    }
   }
 }

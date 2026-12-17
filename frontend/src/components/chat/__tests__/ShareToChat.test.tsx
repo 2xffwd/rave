@@ -6,7 +6,7 @@ import { ShareToChat } from "../ShareToChat";
 import { RoomView } from "../RoomView";
 import { chatShareText, offerShare } from "@/lib/chatShare";
 import { parseAppMessage } from "@/lib/nativeBridge";
-import { CHAT_ON, json, stubChatServer } from "@/test/chatServer";
+import { CHAT_ON, callsTo, json, stubChatServer } from "@/test/chatServer";
 import { useChatShareStore } from "@/stores/useChatShareStore";
 import { useUiStore } from "@/stores/useUiStore";
 import type { ChatRoom } from "@/types/chat";
@@ -71,6 +71,28 @@ describe("sharing to a chat", () => {
     await expectNoAxeViolations(dialog);
     fireEvent.click(screen.getByTestId("share-new-mail"));
     expect(toMail).toHaveBeenCalled();
+    expect(useChatShareStore.getState().choice).toBeNull();
+  });
+
+  it("offers Notes beside the mail when Notes are on, and keeps the share in the Inbox", async () => {
+    const { toast } = await import("sonner");
+    const fetchMock = stubChatServer({
+      "GET /chat/state": () => json(200, { ...CHAT_ON, connected: false, mode: null }),
+      "GET /health": () => json(200, { status: "ok", capabilities: ["notebook"] }),
+      "POST /notebook/inbox?name=Inbox": () => json(200, { id: "inbox0000001", title: "Inbox", body: "", etag: "e0" }),
+      "POST /notebook/notes": (b) => json(201, { id: "note00000001", ...(b as object), etag: "e1" }),
+    });
+    const toMail = vi.fn();
+    await offerShare({ text: "Article\nRead this", files: [] }, toMail, { title: "Article", text: "Read this", url: "https://example.com/a" });
+    expect(toMail).not.toHaveBeenCalled();
+    render(wrap(<ShareToChat />));
+    const dialog = await screen.findByRole("dialog", { name: "Share" });
+    expect(dialog.textContent).toContain("Send it in a new mail, or keep it in Notes.");
+    expect(screen.queryByTestId("share-in-chat")).toBeNull();
+    fireEvent.click(screen.getByTestId("share-to-notes"));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Saved in Notes", expect.anything()));
+    const [create] = callsTo(fetchMock, "POST", "/notebook/notes");
+    expect(JSON.parse(String((create[1] as RequestInit).body))).toEqual({ parent_id: "inbox0000001", title: "Article", body: "Read this\n\nhttps://example.com/a" });
     expect(useChatShareStore.getState().choice).toBeNull();
   });
 

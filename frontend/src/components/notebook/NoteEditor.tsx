@@ -59,6 +59,7 @@ import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
 import { appLocale } from "@/lib/dateLocale";
 import { attachmentUrl, isUnrenderedType } from "@/lib/notebook";
 import { NOTE_INSERT_EVENT, openDayInCalendar, type NoteInsertDetail } from "@/lib/dayAgenda";
+import { openMailLink } from "@/lib/notesCapture";
 import { canEditFormatted, docToNote, isAllowedNoteUri, noteEditorExtensions, notePastedHtml, NoteText, noteToEditorHtml } from "@/lib/notebookMarkdown";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -363,6 +364,7 @@ export function NoteEditor({
       const file = fileTargetOf(href);
       if (href.startsWith("note:")) onOpenNote(href.slice(5), how);
       else if (file) setViewing(file);
+      else if (href.startsWith("mid:")) void openMailLink(href);
       else if (href.startsWith("#")) return;
       else window.open(href, "_blank", "noopener,noreferrer");
     },
@@ -1021,6 +1023,7 @@ function NoteToolbarWithLink({
   onInsertFile: (() => void) | null;
 }) {
   const t = useTranslations("notes.editor");
+  const tc = useTranslations("notes.capture");
   const [target, setTarget] = useState<LinkTarget | null>(null);
   const [linking, setLinking] = useState(false);
   const titles = useNoteTitles(linking).data;
@@ -1059,7 +1062,9 @@ function NoteToolbarWithLink({
           ? t("openAttachment")
           : target.href.startsWith("files:")
             ? t("openFile")
-            : t("openNamed", { name: target.href.replace(/^(https?:\/\/|mailto:)/, "").slice(0, 40) });
+            : target.href.startsWith("mid:")
+              ? tc("openEmail")
+              : t("openNamed", { name: target.href.replace(/^(https?:\/\/|mailto:)/, "").slice(0, 40) });
   return (
     <>
       <NoteToolbar editor={editor} parts={parts} openLink={target ? { label, open: () => onOpen(target) } : null} onInsertFile={onInsertFile} />

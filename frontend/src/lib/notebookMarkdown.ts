@@ -239,6 +239,7 @@ function editorHtmlOf(shown: string): string {
     else if (att) a.setAttribute("href", `attachment:${att}`);
     a.removeAttribute("data-note-link");
     a.removeAttribute("data-file-link");
+    a.removeAttribute("data-mail-link");
     a.removeAttribute("target");
     a.removeAttribute("rel");
   }

@@ -46,6 +46,8 @@ export function safeNoteHref(raw: string | null | undefined): string | null {
   if (!scheme) return null;
   if (scheme === "http" || scheme === "https") return /^https?:\/\/[^/]/i.test(squashed) ? squashed : null;
   if (scheme === "mailto") return squashed;
+  // A mail by its Message-ID (RFC 2392), as a mail saved as a note links back to it.
+  if (scheme === "mid") return MAIL_LINK.test(squashed) ? `mid:${squashed.slice(4)}` : null;
   if (scheme === "note" || scheme === "attachment") {
     const id = squashed.slice(scheme.length + 1);
     return NOTE_ID.test(id) ? `${scheme}:${id}` : null;
@@ -56,6 +58,9 @@ export function safeNoteHref(raw: string | null | undefined): string | null {
   }
   return null;
 }
+
+/** A `mid:` link as the server writes it (`notebook/capture.rs` `mid_link`). */
+const MAIL_LINK = /^mid:[A-Za-z0-9@.\-_~!$&'*+=%]{1,3000}$/i;
 
 /** The API path of an attachment's bytes. */
 export function attachmentPath(id: string): string {
@@ -137,6 +142,10 @@ function notePurifier(): Purifier {
         // Opened in the app's viewer (NoteBody), never followed by the browser.
         el.setAttribute("href", `#files-${href.slice(6)}`);
         el.setAttribute("data-file-link", href.slice(6));
+      } else if (href.startsWith("mid:")) {
+        // Opened in Mail by the click handler (NoteBody), wherever the mail is now.
+        el.setAttribute("href", href);
+        el.setAttribute("data-mail-link", href);
       } else if (href.startsWith("attachment:")) {
         el.setAttribute("href", attachmentUrl(href.slice(11)));
         el.setAttribute("target", "_blank");
@@ -173,13 +182,13 @@ function notePurifier(): Purifier {
 export function sanitizeNoteHtml(html: string): string {
   return notePurifier().sanitize(html, {
     ALLOWED_TAGS: TAGS,
-    ALLOWED_ATTR: [...ATTRS, "loading", "rel", "target", "data-note-link", "data-note-ref", "data-file-link"],
+    ALLOWED_ATTR: [...ATTRS, "loading", "rel", "target", "data-note-link", "data-note-ref", "data-file-link", "data-mail-link"],
     ALLOW_DATA_ATTR: false,
     // Values that are no address (a checklist's box, merged table cells, a list's first number):
     // without this DOMPurify holds them to the URI pattern below and drops them.
     ADD_URI_SAFE_ATTR: ["type", "checked", "disabled", "colspan", "rowspan", "start", "data-note-ref"],
-    // The schemes are checked in the hook (safeNoteHref); this only lets note:, attachment: and files: reach it.
-    ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|note:|attachment:|files:|#|\/)/i,
+    // The schemes are checked in the hook (safeNoteHref); this only lets note:, attachment:, files: and mid: reach it.
+    ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|note:|attachment:|files:|mid:|#|\/)/i,
   });
 }
 

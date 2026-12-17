@@ -6205,6 +6205,28 @@
       "pinned": "Vastgezet"
     },
     "fileGone": "Dit bestand staat niet meer in Bestanden",
-    "attachFailed": "{name} kon niet worden bijgevoegd: {error}"
+    "attachFailed": "{name} kon niet worden bijgevoegd: {error}",
+    "capture": {
+      "saveAsNote": "Opslaan als notitie",
+      "saveAsNoteHint": "Een nieuwe notitie in het Postvak IN van Notities met de tekst, afbeeldingen en bestanden van deze e-mail",
+      "addToNote": "Aan notitie toevoegen…",
+      "addToNoteTitle": "De e-mail aan een notitie toevoegen",
+      "add": "Toevoegen",
+      "saved": "Opgeslagen als notitie",
+      "added": "Toegevoegd aan ‘{title}’",
+      "open": "Openen",
+      "inbox": "Postvak IN",
+      "from": "Van",
+      "date": "Datum",
+      "openEmail": "De e-mail openen",
+      "noSubject": "(geen onderwerp)",
+      "mailGone": "De e-mail bestaat niet meer",
+      "shareToNotes": "Opslaan in Notities",
+      "shareSaved": "Opgeslagen in Notities",
+      "shared": "Gedeeld",
+      "fileFailed": "{name} kon niet worden bewaard: {error}",
+      "shareDescriptionAll": "Verstuur het in een nieuwe e-mail of in een chat, of bewaar het in Notities.",
+      "shareDescriptionNotes": "Verstuur het in een nieuwe e-mail, of bewaar het in Notities."
+    }
   }
 }

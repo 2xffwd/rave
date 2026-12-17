@@ -6205,6 +6205,28 @@
       "pinned": "Fissata"
     },
     "fileGone": "Questo file non è più in File",
-    "attachFailed": "Impossibile allegare {name}: {error}"
+    "attachFailed": "Impossibile allegare {name}: {error}",
+    "capture": {
+      "saveAsNote": "Salva come nota",
+      "saveAsNoteHint": "Una nuova nota nella Posta in arrivo di Note con il testo, le immagini e i file di questa email",
+      "addToNote": "Aggiungi a una nota…",
+      "addToNoteTitle": "Aggiungi l’email a una nota",
+      "add": "Aggiungi",
+      "saved": "Salvata come nota",
+      "added": "Aggiunta a «{title}»",
+      "open": "Apri",
+      "inbox": "Posta in arrivo",
+      "from": "Da",
+      "date": "Data",
+      "openEmail": "Apri l’email",
+      "noSubject": "(nessun oggetto)",
+      "mailGone": "L’email non c’è più",
+      "shareToNotes": "Salva in Note",
+      "shareSaved": "Salvato in Note",
+      "shared": "Condiviso",
+      "fileFailed": "Impossibile conservare {name}: {error}",
+      "shareDescriptionAll": "Invialo in una nuova email o in una chat, oppure conservalo in Note.",
+      "shareDescriptionNotes": "Invialo in una nuova email, oppure conservalo in Note."
+    }
   }
 }

@@ -80,6 +80,7 @@ pub mod relay_senders;
 pub mod remote_images;
 pub mod search;
 pub mod notebook;
+pub mod notebook_capture;
 pub mod search_all;
 pub mod pgp;
 pub mod push;
@@ -1299,6 +1300,9 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/notebook/day/{date}", get(notebook::day).post(notebook::day_or_create))
         .route("/notebook/days", get(notebook::days))
         .route("/notebook/export", get(notebook::export))
+        .route("/notebook/inbox", post(notebook_capture::inbox))
+        .route("/notebook/from-mail", post(notebook_capture::from_mail))
+        .route("/notebook/mail-link", post(notebook_capture::mail_link))
         .route("/notebook/import", get(notebook::imports))
         .route("/notebook/import/trilium", post(notebook::import_trilium).layer(axum::extract::DefaultBodyLimit::disable()))
         .route("/notebook/import/{id}", get(notebook::import_job).delete(notebook::delete_import))

@@ -15,18 +15,21 @@ const SHOWN = 100;
 
 /**
  * Where a note goes (Move to…, Clone to…): the top of the notebook or a note,
- * found by its title. `exclude` (the note itself) is not offered.
+ * found by its title. `exclude` (the note itself) is not offered; without
+ * `allowTop` only notes are (Add to note…).
  */
 export function NotePickerDialog({
   title,
   confirmLabel,
   exclude,
+  allowTop = true,
   onPick,
   onClose,
 }: {
   title: string;
   confirmLabel: string;
   exclude?: string;
+  allowTop?: boolean;
   onPick: (parent: string | null) => void;
   onClose: () => void;
 }) {
@@ -72,7 +75,7 @@ export function NotePickerDialog({
     >
       <Input aria-label={t("findNote")} placeholder={t("findNote")} value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />
       <ul className="mt-2 max-h-72 list-none overflow-y-auto p-0">
-        {!query.trim() && row(null, t("top"), <Home className="size-4 shrink-0 text-muted-foreground" aria-hidden />)}
+        {allowTop && !query.trim() && row(null, t("top"), <Home className="size-4 shrink-0 text-muted-foreground" aria-hidden />)}
         {titles.map((n) => row(n.id, n.title, <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />))}
       </ul>
     </Dialog>

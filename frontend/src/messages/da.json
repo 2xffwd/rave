@@ -6205,6 +6205,28 @@
       "pinned": "Fastgjort"
     },
     "fileGone": "Filen findes ikke længere i Filer",
-    "attachFailed": "Kunne ikke vedhæfte {name}: {error}"
+    "attachFailed": "Kunne ikke vedhæfte {name}: {error}",
+    "capture": {
+      "saveAsNote": "Gem som note",
+      "saveAsNoteHint": "En ny note i Indbakken i Noter med mailens tekst, billeder og filer",
+      "addToNote": "Føj til note…",
+      "addToNoteTitle": "Føj mailen til en note",
+      "add": "Tilføj",
+      "saved": "Gemt som note",
+      "added": "Føjet til “{title}”",
+      "open": "Åbn",
+      "inbox": "Indbakke",
+      "from": "Fra",
+      "date": "Dato",
+      "openEmail": "Åbn mailen",
+      "noSubject": "(intet emne)",
+      "mailGone": "Mailen findes ikke længere",
+      "shareToNotes": "Gem i Noter",
+      "shareSaved": "Gemt i Noter",
+      "shared": "Delt",
+      "fileFailed": "{name} kunne ikke gemmes: {error}",
+      "shareDescriptionAll": "Send den i en ny mail eller i en chat, eller gem den i Noter.",
+      "shareDescriptionNotes": "Send den i en ny mail, eller gem den i Noter."
+    }
   }
 }
