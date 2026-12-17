@@ -192,6 +192,9 @@ everything from the last day, one a day for 30 days, then the newest 20; pin one
 If a note changed elsewhere since you opened it, your save is not lost: it is kept as a revision
 and you are told.
 
+The list shows each revision's size (or *empty*); open one with the eye to look at it, and
+*Restore* it from there (not offered when it is the same as the note now).
+
 ## Trash
 
 Deleting a note puts it in the trash with the notes below it, except those that also sit

@@ -190,6 +190,10 @@ export function NoteInfo({
                 <button type="button" className="min-w-0 flex-1 truncate text-left hover:underline" onClick={() => setViewing(r)}>
                   {fileDate(r.created_at)}
                   <span className="ml-1.5 text-xs text-muted-foreground">{reasons[r.reason] ?? r.reason}</span>
+                  {/* Its size, so an empty one (a note cleared, then saved) is told apart before it is opened. */}
+                  <span className="ml-1 text-xs text-muted-foreground" data-testid="note-revision-size">
+                    · {r.size === 0 ? t("revisionEmpty") : fileSize(r.size)}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -243,13 +247,19 @@ function OutlineSection({ headings, onGo }: { headings: { level: number; text: s
   );
 }
 
-/** One revision, shown read-only, with Restore (not for an import's original HTML). */
+/**
+ * One revision, shown read-only, with Restore (not for an import's original
+ * HTML, nor for a revision that is the note as it is now). Looking is the
+ * main thing here, so Restore is the secondary button.
+ */
 function RevisionDialog({ noteId, revision, onOpenNote, onClose }: { noteId: string; revision: NoteRevisionEntry; onOpenNote: (id: string) => void; onClose: () => void }) {
   const t = useTranslations("notes");
   const tc = useTranslations("common");
   const { data, isLoading } = useNoteRevision(noteId, revision.id);
+  const { data: current } = useNote(noteId);
   const restore = useRestoreRevision();
   const html = revision.format === "html";
+  const same = !!data && !!current && data.title === current.title && (data.body ?? "") === current.body;
   return (
     <Dialog
       title={t("revisionTitle", { date: fileDate(revision.created_at) })}
@@ -262,8 +272,9 @@ function RevisionDialog({ noteId, revision, onOpenNote, onClose }: { noteId: str
             {tc("close")}
           </Button>
           <Button
-            disabled={html || restore.isPending}
-            title={html ? t("revisionHtml") : undefined}
+            variant="secondary"
+            disabled={html || same || restore.isPending}
+            title={html ? t("revisionHtml") : same ? t("revisionIsCurrent") : undefined}
             onClick={async () => {
               const ok = await confirmDialog({ message: t("restoreMessage"), confirmLabel: tc("restore") });
               if (ok) restore.mutate({ id: noteId, rev: revision.id }, { onSuccess: () => { toast.success(t("restored")); onClose(); } });
@@ -285,6 +296,11 @@ function RevisionDialog({ noteId, revision, onOpenNote, onClose }: { noteId: str
       ) : (
         <div className="max-h-[60vh] overflow-auto">
           <p className="mb-2 font-semibold">{data.title}</p>
+          {!(data.body ?? "").trim() && (
+            <p className="text-sm text-muted-foreground" data-testid="note-revision-empty">
+              {t("revisionWasEmpty")}
+            </p>
+          )}
           <NoteBody markdown={data.body ?? ""} onOpenNote={(id) => { onClose(); onOpenNote(id); }} />
         </div>
       )}
