@@ -441,7 +441,7 @@ services:
 
   mautrix-twitter:
     <<: *chat-bridge
-    image: ${MAUTRIX_TWITTER_IMAGE:-dock.mau.dev/mautrix/twitter:v0.2609.0}
+    image: ${MAUTRIX_TWITTER_IMAGE:-dock.mau.dev/mautrix/twitter:v0.2612.0}
     profiles: ["twitter"]
     environment:
       BRIDGE: twitter

@@ -12,6 +12,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Changed
 
+- **X (Twitter) bridge updated to mautrix v0.2612.0**, with the other bridges (LinkedIn stays on v0.2611.0, Bluesky on v0.2510.0, their latest). The Docker stack's image and the LXC install's pinned binary (with its SHA-256) both move; `./rave-stack update` and `rave-admin update` bring it.
 - **The mail list is easier to scan.** Compact rows show the subject, its tags and then the start of the message, so a row tells what it is about without opening it. Unread mail has its sender, subject and date in bold; read rows are shaded. The date column holds one short form per row (the time today, day and month this year, the date before), right-aligned, instead of switching between "11:52 PM" and "Dec 16 3:25 AM"; hover over it for the full date and time. In comfortable rows the star and unread dot move to the left beside the checkbox. Tags no longer add a line to a row. See [Mail](docs/mail.md#tags-and-the-archive).
 
 ### Fixed
