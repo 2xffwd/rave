@@ -33,9 +33,9 @@ pub(super) const LIST: ToolDef = ToolDef {
     needs_login: false,
     read_only: true,
     description: "List the notes below a note in the user's notebook (Rave's Notes: a tree of Markdown notes where a \
-note can sit in several places), in their order; without parent_id the notes at the top. Rows: id, title, kind (text or \
-code), children (how many notes are below it), places (more than 1: the same note is also elsewhere), modified, tags. Use \
-get_note to read one.",
+note can sit in several places), in their order; without parent_id the notes at the top. Rows: id, title, icon (an emoji, when \
+the note has one), kind (text or code), children (how many notes are below it), places (more than 1: the same note is \
+also elsewhere), modified, tags, template (true: the user uses it as a template). Use get_note to read one.",
     schema: || {
         json!({ "type": "object", "properties": {
             "parent_id": { "type": "string", "description": "The note whose children to list; none: the top" }
@@ -51,7 +51,7 @@ pub(super) const SEARCH: ToolDef = ToolDef {
     read_only: true,
     description: "Search the user's notes: words (all must be in the title, the text or the tags; title matches \
 first), \"quoted phrases\" as one word, title:<word> (the title only), tag:<name> (or #name) and -tag:<name>. An empty \
-query lists the notes changed last. Rows: id, title, path (the notes above it), snippet of the text, tags, modified.",
+query lists the notes changed last. Rows: id, title, icon, path (the notes above it), snippet of the text, tags, modified.",
     schema: || {
         json!({ "type": "object", "properties": {
             "query": { "type": "string" },
@@ -67,7 +67,7 @@ pub(super) const GET: ToolDef = ToolDef {
     scope: SCOPE_NOTES_READ,
     needs_login: false,
     read_only: true,
-    description: "A note: title, kind, its Markdown text (links to other notes are [label](note:<id>) or [[Title]]; \
+    description: "A note: title, icon (an emoji, when it has one), kind, its Markdown text (links to other notes are [label](note:<id>) or [[Title]]; \
 pictures and files ![name](attachment:<id>)), etag (give it to update_note), tags, its places (the path of notes above \
 each), the notes that link to it (backlinks), its attachments' names, and for a day note its date. Long text comes in \
 pages: offset and max_chars (in characters); body_truncated and next_offset say there is more.",
@@ -99,14 +99,16 @@ pub(super) const CREATE: ToolDef = ToolDef {
     read_only: false,
     description: "Create a note in the user's notebook: below parent_id (a note's id) or at the top without it, as the \
 last child. text is Markdown (GFM: headings, lists, - [ ] tasks, tables, code); link other notes with \
-[label](note:<id>) or [[Title]]. tags: the user's tags by name (they must exist). The note is marked as made by an agent. \
-Only when the user has asked for it.",
+[label](note:<id>) or [[Title]]. tags: the user's tags by name (they must exist). template_id: make it from one of the \
+user's templates (a note list_notes marks template: its text, icon and the notes below it are copied; text is not used \
+then, an empty title takes the template's). The note is marked as made by an agent. Only when the user has asked for it.",
     schema: || {
         json!({ "type": "object", "properties": {
             "title": { "type": "string", "maxLength": 500 },
             "text": { "type": "string", "description": "The note's Markdown text" },
             "parent_id": { "type": "string", "description": "The note to create it below; none: the top" },
-            "tags": { "type": "array", "items": { "type": "string" }, "maxItems": 20 }
+            "tags": { "type": "array", "items": { "type": "string" }, "maxItems": 20 },
+            "template_id": { "type": "string", "description": "A template's note id: the new note is a copy of it" }
         }, "required": ["title"] })
     },
 };
@@ -222,14 +224,20 @@ pub(super) async fn list_notes(ctx: &ToolCtx, a: ListArgs) -> Result<ToolOutput,
         let kids: Vec<ndb::Child> = ndb::children(c, parent.as_deref())?.into_iter().filter(|k| !hidden.contains(&k.note.id)).take(MAX_ITEMS).collect();
         let ids: Vec<String> = kids.iter().map(|k| k.note.id.clone()).collect();
         let mut tags = ndb::tags_of(c, &ids)?;
+        let mut icons = ndb::icons_of(c, &ids)?;
+        let templates: HashSet<String> = ndb::templates(c)?.into_iter().map(|(n, _)| n.id).collect();
         Ok(kids
             .into_iter()
             .map(|k| {
                 let t: Vec<String> = tags.remove(&k.note.id).unwrap_or_default().into_iter().map(|t| t.name).collect();
-                json!({
-                    "id": k.note.id, "title": k.note.title, "kind": k.note.kind, "children": k.children, "places": k.places,
-                    "modified": time(k.note.modified_at), "tags": t, "prefix": k.entry.prefix,
-                })
+                let mut v = json!({
+                    "id": k.note.id, "title": k.note.title, "icon": icons.remove(&k.note.id), "kind": k.note.kind, "children": k.children,
+                    "places": k.places, "modified": time(k.note.modified_at), "tags": t, "prefix": k.entry.prefix,
+                });
+                if templates.contains(&k.note.id) {
+                    v["template"] = json!(true);
+                }
+                v
             })
             .collect::<Vec<_>>())
     })
@@ -255,7 +263,7 @@ pub(super) async fn search_notes(ctx: &ToolCtx, a: SearchArgs) -> Result<ToolOut
         .iter()
         .map(|n| {
             json!({
-                "id": n.id, "title": n.title, "path": n.path, "snippet": n.snippet, "modified": time(n.modified_at),
+                "id": n.id, "title": n.title, "icon": n.icon, "path": n.path, "snippet": n.snippet, "modified": time(n.modified_at),
                 "tags": n.tags.iter().map(|t| t.name.clone()).collect::<Vec<_>>(),
             })
         })
@@ -287,8 +295,9 @@ fn note_view(c: &rusqlite::Connection, hidden: &HashSet<String>, n: ndb::NoteRow
         .collect();
     let backlinks: Vec<Value> = ndb::backlinks(c, &n.id)?.into_iter().filter(|b| !hidden.contains(&b.id)).map(|b| json!({ "id": b.id, "title": b.title })).collect();
     let attachments: Vec<Value> = ndb::attachments_of(c, &n.id)?.into_iter().map(|a| json!({ "id": a.id, "name": a.name, "mime": a.mime, "size": a.size })).collect();
+    let icon = ndb::icon_of(&ndb::attributes(c, &n.id)?);
     let mut v = json!({
-        "id": n.id, "title": n.title, "kind": n.kind, "lang": n.lang, "source_type": n.source_type, "etag": n.etag, "text": body,
+        "id": n.id, "title": n.title, "icon": icon, "kind": n.kind, "lang": n.lang, "source_type": n.source_type, "etag": n.etag, "text": body,
         "created": time(n.created_at), "modified": time(n.modified_at),
         "modified_by": if n.modified_by.starts_with("mcp:") { "agent" } else { n.modified_by.as_str() },
         "tags": tags, "places": places, "backlinks": backlinks, "attachments": attachments, "day": ndb::date_of(c, &n.id)?,
@@ -342,6 +351,7 @@ pub(super) struct CreateArgs {
     parent_id: Option<String>,
     #[serde(default)]
     tags: Vec<String>,
+    template_id: Option<String>,
 }
 
 /// Tag ids for names (or ids); an unknown one is refused with the names there are.
@@ -370,8 +380,23 @@ pub(super) async fn create_note(ctx: &ToolCtx, a: CreateArgs) -> Result<ToolOutp
     if let Some(p) = parent.clone() {
         notes_db(ctx, move |c, hidden| visible(c, hidden, &p).map(|_| ())).await?;
     }
+    let template = a.template_id.filter(|t| !t.trim().is_empty());
+    if let Some(t) = template.clone() {
+        // Only a template the agent may see, and nothing hidden below it comes along.
+        notes_db(ctx, move |c, hidden| {
+            visible(c, hidden, &t)?;
+            if !ndb::has_label(c, &t, ndb::TEMPLATE)? {
+                return Err(NotebookError::Invalid("That note is not a template"));
+            }
+            if ndb::subtree(c, &t)?.iter().any(|id| hidden.contains(id)) {
+                return Err(NotebookError::Invalid("That template has notes hidden from agents"));
+            }
+            Ok(())
+        })
+        .await?;
+    }
     let tags = tag_ids(ctx, a.tags).await?;
-    let body = routes::notebook::CreateNoteBody { parent_id: parent, title: a.title, body: Some(text), tags: Some(tags), ..Default::default() };
+    let body = routes::notebook::CreateNoteBody { parent_id: parent, title: a.title, body: Some(text), tags: Some(tags), template_id: template, ..Default::default() };
     let d = routes::notebook::create_note(&ctx.services, &ctx.session, body, by(ctx)).await.map_err(|e| ToolError::from(e.to_string()))?;
     let v = json!({ "id": d.id, "title": d.title, "etag": d.etag, "places": d.places.iter().map(|p| p.path.iter().map(|c| c.title.clone()).collect::<Vec<_>>().join(" / ")).collect::<Vec<_>>() });
     Ok(ToolOutput { text: untrusted("Note created:", &v), count: Some(1), detail: Some(json!({ "note_id": d.id })) })

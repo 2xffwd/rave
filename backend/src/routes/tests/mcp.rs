@@ -4084,3 +4084,36 @@ async fn agents_read_and_write_notes_without_cutting_them() {
     let (err, _) = tool(&e, "add_to_day_note", json!({ "date": "someday", "text": "x" })).await;
     assert!(err);
 }
+
+#[tokio::test]
+async fn agents_see_icons_and_make_notes_from_templates() {
+    use crate::notebook::db as ndb;
+    let e = env(Setup { scopes: "notes.read notes.write", ..Setup::default() }).await;
+    let tpl = e.add_note(None, "Weekly", "## Wins");
+    e.add_note(Some(&tpl), "Next week", "");
+    ndb::set_icon(&e.db(), &tpl, Some("🗓️")).unwrap();
+    let plain = e.add_note(None, "Plain", "");
+    let (_, text) = tool(&e, "list_notes", json!({})).await;
+    let rows = data_of(&text);
+    let row = rows.as_array().unwrap().iter().find(|r| r["id"] == tpl.as_str()).unwrap().clone();
+    assert_eq!((row["icon"].as_str(), row.get("template")), (Some("🗓️"), None));
+    let (_, text) = tool(&e, "get_note", json!({ "note_id": tpl })).await;
+    assert_eq!(data_of(&text)["icon"], "🗓️");
+    // Not a template yet: refused.
+    let (err, text) = tool(&e, "create_note", json!({ "title": "", "template_id": tpl })).await;
+    assert!(err && text.contains("not a template"), "{text}");
+    ndb::set_template(&e.db(), &tpl, Some(true), None).unwrap();
+    let (_, text) = tool(&e, "list_notes", json!({})).await;
+    assert!(data_of(&text).as_array().unwrap().iter().any(|r| r["id"] == tpl.as_str() && r["template"] == true));
+    let (err, text) = tool(&e, "create_note", json!({ "title": "Week 51", "template_id": tpl, "parent_id": plain })).await;
+    assert!(!err, "{text}");
+    let id = data_of(&text)["id"].as_str().unwrap().to_string();
+    let n = ndb::get(&e.db(), &id).unwrap();
+    assert_eq!((n.title.as_str(), n.body.as_str()), ("Week 51", "## Wins"));
+    assert_eq!(ndb::children(&e.db(), Some(&id)).unwrap()[0].note.title, "Next week");
+    // A template with a note hidden from agents below it: refused.
+    let secret = e.add_note(Some(&tpl), "Secret", "");
+    ndb::update(&e.db(), &secret, &ndb::NoteChange { hidden: Some(true), by: "web".into(), ..Default::default() }, 1).unwrap();
+    let (err, text) = tool(&e, "create_note", json!({ "title": "x", "template_id": tpl })).await;
+    assert!(err && text.contains("hidden"), "{text}");
+}
