@@ -156,6 +156,37 @@ describe("Notes → a code block's language", () => {
   });
 });
 
+describe("Notes → text above a diagram, code block or table at the top", () => {
+  async function editorWith(body: string) {
+    oneNote({ body });
+    renderPane();
+    await waitFor(() => expect(document.querySelector(".ProseMirror")).not.toBeNull());
+    return (document.querySelector(".ProseMirror") as unknown as { editor: import("@tiptap/react").Editor }).editor;
+  }
+
+  it("↑ from the text below a Mermaid diagram at the top adds a paragraph above it", async () => {
+    const editor = await editorWith("```mermaid\ngraph TD; A-->B\n```\n\nBelow");
+    const below = editor.state.doc.firstChild!.nodeSize + 1;
+    editor.commands.setTextSelection(below);
+    fireEvent.keyDown(editor.view.dom, { key: "ArrowUp" });
+    expect(editor.state.doc.firstChild?.type.name).toBe("paragraph");
+    expect(editor.state.doc.firstChild?.textContent).toBe("");
+    expect(editor.state.selection.from).toBe(1);
+    expect(editor.state.doc.child(1).attrs.language).toBe("mermaid");
+  });
+
+  it("↑ at the start of a code block at the top adds a paragraph above it, and nowhere else", async () => {
+    const editor = await editorWith("```js\nlet x = 1;\n```\n\nBelow");
+    editor.commands.setTextSelection(3);
+    fireEvent.keyDown(editor.view.dom, { key: "ArrowUp" });
+    expect(editor.state.doc.firstChild?.type.name).toBe("codeBlock");
+    editor.commands.setTextSelection(1);
+    fireEvent.keyDown(editor.view.dom, { key: "ArrowUp" });
+    expect(editor.state.doc.firstChild?.type.name).toBe("paragraph");
+    expect(editor.state.doc.child(1).type.name).toBe("codeBlock");
+  });
+});
+
 describe("Notes → the title and the path bar", () => {
   it("shows the title alone at the top and the dates in the path bar, the full date as a tooltip", async () => {
     const created = Date.UTC(2025, 2, 4, 9, 30) / 1000;

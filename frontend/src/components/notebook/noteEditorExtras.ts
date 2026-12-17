@@ -7,7 +7,7 @@
 import { Extension } from "@tiptap/react";
 import CodeBlock from "@tiptap/extension-code-block";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
+import { Plugin, PluginKey, Selection, TextSelection, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { renderMermaid } from "@/lib/mermaid";
 
@@ -278,3 +278,70 @@ export function setFind(view: EditorView, query: string, current: number): { cou
   }
   return { count: st?.hits.length ?? 0, current: st?.current ?? 0 };
 }
+
+/** Whether a top-level block holds text one types above by moving up (a paragraph or heading). */
+const typedInto = (node: PMNode | null | undefined) => !!node && (node.type.name === "paragraph" || node.type.name === "heading");
+
+/** A new empty paragraph at the top of the note, the cursor in it. */
+function paragraphOnTop(view: EditorView): boolean {
+  const { state } = view;
+  const paragraph = state.schema.nodes.paragraph;
+  if (!paragraph) return false;
+  const tr = state.tr.insert(0, paragraph.create());
+  tr.setSelection(TextSelection.create(tr.doc, 1)).scrollIntoView();
+  view.dispatch(tr);
+  view.focus();
+  return true;
+}
+
+/**
+ * Whether moving up from the cursor would leave the note at the top with no
+ * text above to go to: at the very start of a first block that is a code
+ * block, Mermaid diagram or table, or at the start of the block just below a
+ * Mermaid diagram that is the first block (its source is hidden, so the
+ * cursor cannot stop in it).
+ */
+export function atTopEdge(state: EditorState): boolean {
+  const { selection, doc } = state;
+  if (!selection.empty) return false;
+  const first = doc.firstChild;
+  if (!first || typedInto(first)) return false;
+  const pos = selection.from;
+  if (pos === Selection.atStart(doc).from) return true;
+  const mermaidFirst = first.type.name === "codeBlock" && String(first.attrs.language ?? "").toLowerCase() === "mermaid";
+  if (!mermaidFirst || doc.childCount < 2) return false;
+  const second = Selection.findFrom(doc.resolve(first.nodeSize), 1, true);
+  return !!second && second.from === pos;
+}
+
+/**
+ * Text above a note that starts with a code block, a Mermaid diagram or a
+ * table: moving up from its top (↑ or ←) adds an empty paragraph above it,
+ * as does a click in the space above it.
+ */
+export const NoteTopEdge = Extension.create({
+  name: "noteTopEdge",
+  addKeyboardShortcuts() {
+    const up = () => atTopEdge(this.editor.state) && paragraphOnTop(this.editor.view);
+    return { ArrowUp: up, ArrowLeft: up };
+  },
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey("noteTopEdge"),
+        props: {
+          handleDOMEvents: {
+            mousedown: (view, event) => {
+              const first = view.state.doc.firstChild;
+              if (event.button !== 0 || event.target !== view.dom || !first || typedInto(first)) return false;
+              const top = (view.nodeDOM(0) as HTMLElement | null)?.getBoundingClientRect().top;
+              if (top === undefined || event.clientY >= top) return false;
+              event.preventDefault();
+              return paragraphOnTop(view);
+            },
+          },
+        },
+      }),
+    ];
+  },
+});

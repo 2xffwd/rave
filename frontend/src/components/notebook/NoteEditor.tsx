@@ -63,7 +63,7 @@ import type { NoteDetail } from "@/types/generated/NoteDetail";
 import { NoteBody } from "./NoteBody";
 import { NoteIcon, NoteIconPicker, noteKindIcon } from "./NoteIcon";
 import { NoteToolbar } from "./NoteToolbar";
-import { linkTargetAt, MermaidCodeBlock, NoteFind, NoteLinks, OPEN_LINK_EVENT, setFind, type LinkTarget, type OpenLinkDetail } from "./noteEditorExtras";
+import { linkTargetAt, MermaidCodeBlock, NoteFind, NoteLinks, NoteTopEdge, OPEN_LINK_EVENT, setFind, type LinkTarget, type OpenLinkDetail } from "./noteEditorExtras";
 import { openNoteProps, type OpenHow } from "./noteOpen";
 
 /** How long typing rests before the note is saved. */
@@ -376,6 +376,7 @@ export function NoteEditor({
         ),
         NoteLinks,
         NoteFind,
+        NoteTopEdge,
       ],
       isAllowedUri: isAllowedNoteUri,
       pasteHtml: notePastedHtml,
