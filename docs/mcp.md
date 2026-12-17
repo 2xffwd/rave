@@ -178,9 +178,13 @@ adding a permission does. On a server without Files a token cannot
 get it, and the files tools are neither listed nor run (a token that has the scope is told Files
 are not enabled).
 
-Notes are listed with their icon (an emoji), and `list_notes` marks templates; `create_note`
+Notes are listed with their icon (an emoji), and `list_notes` marks templates; it gives up to
+200 notes a call (`limit`, `offset`) with the `total` and `more` when there are more. `create_note`
 with `template_id` makes the note from one, as *New note from template* does (not from a
-template with a note hidden from agents below it). `notes.read` and `notes.write` are offered only when the server has Notes (`NOTES_ENABLED`, on by
+template with a note hidden from agents below it). `add_to_day_note` writes to the day's note of
+`date`, or of today in your calendar's time zone; when it makes the day note and your day template
+(or a note below it) is hidden from agents, the day note is a plain one, and a day whose month or
+year note is hidden from agents is refused. `notes.read` and `notes.write` are offered only when the server has Notes (`NOTES_ENABLED`, on by
 default; never in the demo), and neither is ticked for a new token. A note marked *Hidden from
 agents*, everything below it (through any of its places) and protected notes are never listed,
 found, read or changed by an agent. `update_note` needs the `etag` the agent read, refuses a text

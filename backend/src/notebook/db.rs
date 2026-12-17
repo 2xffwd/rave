@@ -1322,6 +1322,12 @@ fn map_date(conn: &Connection, key: &str, note: &str) -> R<()> {
     Ok(())
 }
 
+/// The note a date key (`2026`, `2026-12`, `2026-12-16`) maps to, when it is
+/// not in the trash.
+pub fn date_key_note(conn: &Connection, key: &str) -> R<Option<String>> {
+    mapped(conn, key)
+}
+
 /// The journal's top note, when there is one (not in the trash).
 pub fn journal_root_id(conn: &Connection) -> R<Option<String>> {
     Ok(meta(conn, JOURNAL_KEY)?.filter(|id| get(conn, id).is_ok_and(|n| n.trashed_at.is_none())))
@@ -1357,6 +1363,12 @@ pub fn day_titles(d: chrono::NaiveDate) -> (String, String, String) {
 /// journal's top note) when there is none; from the day template when a
 /// note is marked as that ([`DAY_TEMPLATE`]).
 pub fn day_note_or_create(conn: &Connection, date: &str, journal_title: &str, by: &str, now: i64) -> R<(NoteRow, bool)> {
+    day_note_or_create_with(conn, date, journal_title, by, now, true)
+}
+
+/// [`day_note_or_create`], a new day note made from the day template only
+/// when `template` (an agent's is not when the template has hidden parts).
+pub fn day_note_or_create_with(conn: &Connection, date: &str, journal_title: &str, by: &str, now: i64, template: bool) -> R<(NoteRow, bool)> {
     let d = parse_date(date)?;
     tx(conn, |c| {
         if let Some(id) = mapped(c, date)? {
@@ -1386,7 +1398,7 @@ pub fn day_note_or_create(conn: &Connection, date: &str, journal_title: &str, by
         };
         let index = date_position(c, &month, date)?;
         // A day template marked: the new day note is made from it.
-        let n = match day_template(c)? {
+        let n = match day_template(c)?.filter(|_| template) {
             Some(tpl) => create_from_template(c, &tpl, Some(&month), index, Some(&dt), by, now)?,
             None => create(c, &NewNote { parent: Some(month), index, title: dt, by: by.to_string(), ..Default::default() }, now)?,
         };
