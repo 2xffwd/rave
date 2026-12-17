@@ -5992,6 +5992,7 @@
     "markdownText": "Testo Markdown",
     "tree": "Note",
     "treeEmpty": "Ancora nessuna nota.",
+    "openInNewTab": "Apri in una nuova scheda",
     "newInside": "Nuova nota dentro",
     "rename": "Rinomina",
     "moveTo": "Sposta in…",

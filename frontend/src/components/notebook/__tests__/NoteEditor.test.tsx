@@ -217,10 +217,10 @@ describe("Notes → the title and the path bar", () => {
     expect(modifiedEl.textContent).toMatch(/^Modified /);
     expect(createdEl.getAttribute("title")).toMatch(/2025/);
     expect(modifiedEl.getAttribute("title")).toMatch(/2026/);
-    // Hidden where the bar is narrow (a phone), the created date until it is wide.
+    // Hidden where the note is narrow (a phone, or beside the side panel), the created date until it is wide.
     expect(dates.className).toContain("hidden");
-    expect(dates.className).toContain("sm:flex");
-    expect(createdEl.className).toContain("lg:inline");
+    expect(dates.className).toContain("@lg/note:flex");
+    expect(createdEl.className).toContain("@3xl/note:inline");
   });
 });
 

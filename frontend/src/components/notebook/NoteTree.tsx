@@ -3,6 +3,7 @@
 import { useRef, useState, type DragEvent, type ReactNode } from "react";
 import { DropdownMenu } from "radix-ui";
 import {
+  AppWindow,
   Check,
   ChevronDown,
   ChevronRight,
@@ -45,6 +46,7 @@ import { errorMessage } from "@/lib/apiErrors";
 import { dropIndex } from "@/lib/notebook";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import type { NotebookChild } from "@/types/generated/NotebookChild";
 import type { NoteDetail } from "@/types/generated/NoteDetail";
 import { menuItem } from "./NoteEditor";
@@ -108,6 +110,7 @@ export function NoteTree({
 }) {
   const t = useTranslations("notes");
   const tc = useTranslations("common");
+  const isPhone = useIsMobile();
   const qc = useQueryClient();
   // Open branches: as the server remembers them, then as opened and closed here.
   const [open, setOpen] = useState<Record<number, boolean>>({});
@@ -177,6 +180,13 @@ export function NoteTree({
 
   const rowMenu = (c: NotebookChild, row: HTMLElement | null): ReactNode => (
     <>
+      {/* A touch screen has no Ctrl+click or middle click; a phone has no tabs. */}
+      {!isPhone && (
+        <DropdownMenu.Item className={menuItem} onSelect={() => onOpen(c.note_id, "tab")} data-testid="note-tree-open-tab">
+          <AppWindow className="size-4" />
+          {t("openInNewTab")}
+        </DropdownMenu.Item>
+      )}
       <DropdownMenu.Item className={menuItem} onSelect={() => onNewNote(c.note_id)}>
         <Plus className="size-4" />
         {t("newInside")}

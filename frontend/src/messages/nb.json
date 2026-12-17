@@ -5992,6 +5992,7 @@
     "markdownText": "Markdown-tekst",
     "tree": "Notater",
     "treeEmpty": "Ingen notater ennå.",
+    "openInNewTab": "Åpne i ny fane",
     "newInside": "Nytt notat her under",
     "rename": "Gi nytt navn",
     "moveTo": "Flytt til…",

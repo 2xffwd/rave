@@ -608,7 +608,7 @@ export function NoteEditor({
   );
 
   return (
-    <article ref={articleRef} className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={note.title} data-testid="note-editor" onKeyDown={onArticleKey}>
+    <article ref={articleRef} className="@container/note flex min-h-0 min-w-0 flex-1 flex-col" aria-label={note.title} data-testid="note-editor" onKeyDown={onArticleKey}>
       {conflict && (
         <div role="alert" className="flex flex-wrap items-center gap-2 border-b border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm" data-testid="note-conflict">
           <AlertTriangle className="size-4 shrink-0 text-amber-600" aria-hidden />
@@ -635,7 +635,7 @@ export function NoteEditor({
             trigger={
               <Button size="xs" variant="ghost" className="text-muted-foreground" data-testid="note-add-tag">
                 <Plus className="size-3" />
-                {t("addTag")}
+                <span className="hidden @sm/note:inline">{t("addTag")}</span>
               </Button>
             }
           />
@@ -646,13 +646,13 @@ export function NoteEditor({
             </span>
           )}
         </div>
-        <span className="shrink-0 text-xs text-muted-foreground" aria-live="polite" data-testid="note-status">
+        <span className="hidden shrink-0 text-xs text-muted-foreground @xs/note:inline" aria-live="polite" data-testid="note-status">
           {statusText}
         </span>
         {!readOnly && note.kind !== "code" && (
           <Button size="sm" variant="ghost" aria-pressed={mode === "markdown"} title={t("markdownHint")} onClick={toggleMarkdown} data-testid="note-markdown">
             <Code2 className="size-4" />
-            <span className="hidden sm:inline">{t("markdown")}</span>
+            <span className="hidden @md/note:inline">{t("markdown")}</span>
           </Button>
         )}
         {onToggleSidePanel && (
@@ -928,11 +928,11 @@ export function NoteEditor({
           </DropdownMenu.Root>
         )}
         {/* When it was made and changed: short, the full date and time as a tooltip; on a phone the bar has no room. */}
-        <span className="hidden shrink-0 items-center gap-1 px-1 sm:flex" data-testid="note-dates">
-          <span className="hidden lg:inline" title={fullDateTime(note.created_at)} data-testid="note-created">
+        <span className="hidden shrink-0 items-center gap-1 px-1 @lg/note:flex" data-testid="note-dates">
+          <span className="hidden @3xl/note:inline" title={fullDateTime(note.created_at)} data-testid="note-created">
             {t("createdOn", { date: shortDate(note.created_at) })}
           </span>
-          <span className="hidden lg:inline" aria-hidden>
+          <span className="hidden @3xl/note:inline" aria-hidden>
             ·
           </span>
           <span title={fullDateTime(note.modified_at)} data-testid="note-modified">
@@ -941,7 +941,7 @@ export function NoteEditor({
         </span>
         <button type="button" className="flex shrink-0 items-center gap-1 rounded px-1.5 py-1 hover:bg-accent hover:text-foreground" onClick={onToggleInfo} data-testid="note-tag-count">
           <Tags className="size-3.5" aria-hidden />
-          {t("tagAttributeCount", { tags: note.tags.length, attributes: note.attributes.length })}
+          <span className="hidden @md/note:inline">{t("tagAttributeCount", { tags: note.tags.length, attributes: note.attributes.length })}</span>
         </button>
         <Button size="icon-sm" variant={infoOpen ? "secondary" : "ghost"} aria-pressed={infoOpen} aria-label={t("info")} title={t("info")} onClick={onToggleInfo} data-testid="note-info-toggle">
           <Info className="size-4" />

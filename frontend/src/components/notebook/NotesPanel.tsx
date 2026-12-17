@@ -11,6 +11,7 @@ import { AddFab } from "@/components/shared/AddFab";
 import { ResizeHandle } from "@/components/shared/ResizeHandle";
 import { TabDrawer } from "@/components/shared/TabDrawer";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useWindowPlace } from "@/hooks/useDocumentTitle";
 import { invalidateNotebook, noteKey, openDayNote, useCreateNote, useNote, useNotebookTrash, useNoteTemplates } from "@/hooks/useNotebook";
 import { errorMessage } from "@/lib/apiErrors";
@@ -53,6 +54,8 @@ export function NotesPanel() {
   const t = useTranslations("notes");
   const qc = useQueryClient();
   const isMobile = useIsMobile();
+  // Below this width the side panel lies over the note instead of taking a third column.
+  const overlayPanel = useMediaQuery("(max-width: 1099px)");
   // The tree and the details panel: dragged wider or narrower, remembered like Files' and Tasks'.
   const sidebarWidth = clampPane(useUiStore((s) => s.notesSidebarWidth), 180, 0.4);
   const infoWidth = clampPane(useUiStore((s) => s.notesInfoWidth), 240, 0.45);
@@ -386,7 +389,7 @@ export function NotesPanel() {
   }
 
   return (
-    <div className="flex h-full min-w-0 flex-1" data-testid="notes-panel">
+    <div className="relative flex h-full min-w-0 flex-1" data-testid="notes-panel">
       {!isMobile && (
         <>
           <aside className="flex shrink-0 flex-col border-r border-border bg-sidebar" style={{ width: sidebarWidth }} aria-label={t("title")} data-testid="notes-tree-pane">
@@ -395,7 +398,7 @@ export function NotesPanel() {
           <ResizeHandle getSize={getSidebarWidth} setSize={resizeSidebar} />
         </>
       )}
-      <section className="relative flex min-h-0 min-w-0 flex-1 flex-col" aria-label={t("title")}>
+      <section className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" aria-label={t("title")}>
         {isMobile && (
           <header className="flex min-h-14 items-center gap-1 border-b border-border px-2 py-2">
             <TabDrawer title={t("title")} settingsTab="notes">
@@ -437,8 +440,14 @@ export function NotesPanel() {
       </section>
       {!isMobile && ((openId && infoOpen) || sidePanel) && (
         <>
-          <ResizeHandle reverse getSize={getInfoWidth} setSize={resizeInfo} />
-          <aside className="flex min-h-0 shrink-0 flex-col border-l border-border" style={{ width: infoWidth }} aria-label={t("sidePanel")} data-testid="notes-info-pane">
+          {!overlayPanel && <ResizeHandle reverse getSize={getInfoWidth} setSize={resizeInfo} />}
+          <aside
+            className={cn(
+              "flex min-h-0 shrink-0 flex-col border-l border-border",
+              // Too narrow for three columns (a tablet, an unfolded phone): over the note, not beside it.
+              overlayPanel && "absolute inset-y-0 right-0 z-20 max-w-[85%] bg-background shadow-xl",
+            )}
+            style={{ width: infoWidth }} aria-label={t("sidePanel")} data-testid="notes-info-pane">
             {sidePanel && (
               <section className="shrink-0 border-b border-border pt-1" aria-label={t("dayNotes")} data-testid="notes-side-panel">
                 <NoteCalendar selectedId={openId} onOpen={open} />

@@ -5992,6 +5992,7 @@
     "markdownText": "Текст Markdown",
     "tree": "Заметки",
     "treeEmpty": "Заметок пока нет.",
+    "openInNewTab": "Открыть в новой вкладке",
     "newInside": "Новая заметка внутри",
     "rename": "Переименовать",
     "moveTo": "Переместить в…",

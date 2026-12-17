@@ -5992,6 +5992,7 @@
     "markdownText": "Markdown-Text",
     "tree": "Notizen",
     "treeEmpty": "Noch keine Notizen.",
+    "openInNewTab": "In neuem Tab öffnen",
     "newInside": "Neue Notiz darin",
     "rename": "Umbenennen",
     "moveTo": "Verschieben nach…",

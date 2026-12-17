@@ -5992,6 +5992,7 @@
     "markdownText": "Markdown-text",
     "tree": "Anteckningar",
     "treeEmpty": "Inga anteckningar än.",
+    "openInNewTab": "Öppna i ny flik",
     "newInside": "Ny anteckning här under",
     "rename": "Byt namn",
     "moveTo": "Flytta till…",

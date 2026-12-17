@@ -5992,6 +5992,7 @@
     "markdownText": "Markdown-teksti",
     "tree": "Muistiinpanot",
     "treeEmpty": "Ei vielä muistiinpanoja.",
+    "openInNewTab": "Avaa uudessa välilehdessä",
     "newInside": "Uusi muistiinpano tämän alle",
     "rename": "Nimeä uudelleen",
     "moveTo": "Siirrä…",
